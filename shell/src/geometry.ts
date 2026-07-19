@@ -171,6 +171,69 @@ export function clampLayoutItem(item: LayoutItem, spec: GridCapacity): LayoutIte
   return { ...item, x, y, w, h };
 }
 
+function rectsOverlap(
+  a: { x: number; y: number; w: number; h: number },
+  b: { x: number; y: number; w: number; h: number },
+): boolean {
+  return !(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+}
+
+/** First free cell for a w×h tile on a pane (float layout — GridStack will not push). */
+export function findEmptyCell(
+  layout: LayoutItem[],
+  pane: number,
+  w: number,
+  h: number,
+  cols: number,
+  rows: number,
+  excludeInstanceId?: string,
+): { x: number; y: number } {
+  const ww = Math.max(1, Math.min(w, cols));
+  const hh = Math.max(1, Math.min(h, rows));
+  const others = layout.filter(
+    (item) => item.pane === pane && item.instance_id !== excludeInstanceId,
+  );
+
+  for (let y = 0; y <= rows - hh; y += 1) {
+    for (let x = 0; x <= cols - ww; x += 1) {
+      const candidate = { x, y, w: ww, h: hh };
+      if (!others.some((item) => rectsOverlap(candidate, item))) {
+        return { x, y };
+      }
+    }
+  }
+  return { x: 0, y: 0 };
+}
+
+/** Move colliding items to free cells (keeps first item in each collision pair). */
+export function resolveLayoutCollisions(
+  layout: LayoutItem[],
+  capacity: GridCapacity,
+): LayoutItem[] {
+  const result: LayoutItem[] = [];
+  for (const raw of layout) {
+    const item = clampLayoutItem(raw, capacity);
+    const hit = result.some(
+      (placed) => placed.pane === item.pane && rectsOverlap(placed, item),
+    );
+    if (!hit) {
+      result.push(item);
+      continue;
+    }
+    const slot = findEmptyCell(
+      result,
+      item.pane,
+      item.w,
+      item.h,
+      capacity.cols,
+      capacity.rows,
+      item.instance_id,
+    );
+    result.push({ ...item, x: slot.x, y: slot.y });
+  }
+  return result;
+}
+
 export function applyGridSpecToDocument(spec: GridSpec): void {
   document.documentElement.style.setProperty('--grid-cols', String(spec.cols));
   document.documentElement.style.setProperty('--grid-rows', String(spec.rows));

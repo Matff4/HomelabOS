@@ -16,10 +16,12 @@ import {
   computeGridCapacity,
   computeGridSpec,
   applyGridSpecToDocument,
+  findEmptyCell,
   getBrowserViewport,
   gridCapacityKey,
   gridHeight,
   MIN_CELL,
+  resolveLayoutCollisions,
   TILE_MARGIN,
   taskbarHeight,
   widgetQuery,
@@ -92,8 +94,14 @@ export class Workspace {
     this.components = new Map((await fetchComponents()).map((c) => [c.id, c]));
 
     const capacity = this.currentCapacity(config);
-    this.layout = layout.map((item) => clampLayoutItem(item, capacity));
+    this.layout = resolveLayoutCollisions(
+      layout.map((item) => clampLayoutItem(item, capacity)),
+      capacity,
+    );
     await this.pruneOrphanLayout();
+    if (JSON.stringify(this.layout) !== JSON.stringify(layout)) {
+      await saveLayout(this.layout);
+    }
     this.renderGrid();
     this.bindPaneSwipe();
 
@@ -189,22 +197,33 @@ export class Workspace {
         ? (component.size ?? { w: 3, h: 1 })
         : { w: 1, h: 1 };
     const min = component.type === 'widget' ? (component.min_size ?? size) : { w: 1, h: 1 };
+    const w = Math.min(size.w, this.spec.cols);
+    const h = Math.min(Math.max(size.h, min.h), this.spec.rows);
+    const slot = findEmptyCell(
+      this.layout,
+      this.activePane,
+      w,
+      h,
+      this.spec.cols,
+      this.spec.rows,
+    );
     const item: LayoutItem = {
       instance_id: `inst_${Date.now()}`,
       component_id: component.id,
-      x: 0,
-      y: 0,
-      w: Math.min(size.w, this.spec.cols),
-      h: Math.min(Math.max(size.h, min.h), this.spec.rows),
+      x: slot.x,
+      y: slot.y,
+      w,
+      h,
       pane: this.activePane,
       config: {},
     };
-    this.layout.push(clampLayoutItem(item, this.spec));
+    const clamped = clampLayoutItem(item, this.spec);
+    this.layout.push(clamped);
     await saveLayout(this.layout);
     this.clearPaneEmptyState(this.activePane);
-    this.mountGridItem(item, component, this.activePane);
+    this.mountGridItem(clamped, component, this.activePane);
     if (component.type === 'app' || component.type === 'action') {
-      this.armLauncher(item.instance_id);
+      this.armLauncher(clamped.instance_id);
     }
   }
 
@@ -338,12 +357,15 @@ export class Workspace {
 
     this.capacity = capacity;
     this.spec = spec;
-    this.layout = this.layout.map((item) => {
-      const comp = this.components.get(item.component_id);
-      const sized =
-        comp && comp.type !== 'widget' ? { ...item, w: 1, h: 1 } : item;
-      return clampLayoutItem(sized, capacity);
-    });
+    this.layout = resolveLayoutCollisions(
+      this.layout.map((item) => {
+        const comp = this.components.get(item.component_id);
+        const sized =
+          comp && comp.type !== 'widget' ? { ...item, w: 1, h: 1 } : item;
+        return clampLayoutItem(sized, capacity);
+      }),
+      capacity,
+    );
     applyGridSpecToDocument(spec);
 
     if (this.activePane >= this.paneCount) {
@@ -627,6 +649,7 @@ export class Workspace {
 
     const mountContent = (): void => {
       const node = grid.engine.nodes.find((n) => n.id === clamped.instance_id);
+      node?.el?.classList.add('grid-stack-item-launcher');
       const slot = node?.el?.querySelector('.grid-stack-item-content');
       if (!slot) return;
       slot.innerHTML = '';

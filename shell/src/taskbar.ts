@@ -26,12 +26,7 @@ export class Taskbar {
     this.root.className = `top-bar size-${this.config.barHeight}`;
     this.root.innerHTML = `
       <div class="taskbar-section taskbar-left">
-        <span class="os-title" id="os-title-home">Homelab OS</span>
-        <nav class="app-breadcrumb" id="app-breadcrumb" hidden>
-          <span class="breadcrumb-root">Homelab OS</span>
-          <span class="breadcrumb-sep" aria-hidden="true">&gt;</span>
-          <span class="breadcrumb-app" id="breadcrumb-app-name"></span>
-        </nav>
+        <span class="os-title" id="os-title">Homelab OS</span>
         <span class="sse-dot" id="sse-dot" title="Event stream"></span>
       </div>
       <div class="taskbar-section taskbar-center">
@@ -76,11 +71,14 @@ export class Taskbar {
         <div class="clock" id="clock">--:--</div>
       </div>
     `;
+    // Ensure app chrome starts closed (CSS display can ignore [hidden] without !important).
+    this.setAppContext(null);
   }
 
   updateConfig(config: SystemConfig): void {
     this.config = config;
-    this.root.className = `top-bar size-${config.barHeight}`;
+    const appOpen = this.root.classList.contains('app-context');
+    this.root.className = `top-bar size-${config.barHeight}${appOpen ? ' app-context' : ''}`;
   }
 
   setComponents(components: ComponentInfo[]): void {
@@ -91,26 +89,27 @@ export class Taskbar {
     return this.components.get(id);
   }
 
-  /** Fullscreen app open — breadcrumb in taskbar, hide stats, show close. */
+  /** Fullscreen app open — breadcrumb title, hide stats, show close. */
   setAppContext(appName: string | null, onClose?: () => void): void {
-    const home = this.root.querySelector('#os-title-home') as HTMLElement | null;
-    const crumb = this.root.querySelector('#app-breadcrumb') as HTMLElement | null;
-    const nameEl = this.root.querySelector('#breadcrumb-app-name');
-    const closeBtn = this.root.querySelector('#btn-app-close') as HTMLElement | null;
+    const title = this.root.querySelector('#os-title');
+    const closeBtn = this.root.querySelector('#btn-app-close') as HTMLButtonElement | null;
 
     this.appCloseHandler = onClose ?? null;
 
     if (appName) {
-      home?.setAttribute('hidden', '');
-      crumb?.removeAttribute('hidden');
-      if (nameEl) nameEl.textContent = appName;
-      closeBtn?.removeAttribute('hidden');
+      if (title) {
+        title.innerHTML =
+          `<span class="breadcrumb-root">Homelab OS</span>` +
+          `<span class="breadcrumb-sep" aria-hidden="true"> &gt; </span>` +
+          `<span class="breadcrumb-app"></span>`;
+        const nameEl = title.querySelector('.breadcrumb-app');
+        if (nameEl) nameEl.textContent = appName;
+      }
+      if (closeBtn) closeBtn.hidden = false;
       this.root.classList.add('app-context');
     } else {
-      home?.removeAttribute('hidden');
-      crumb?.setAttribute('hidden', '');
-      if (nameEl) nameEl.textContent = '';
-      closeBtn?.setAttribute('hidden', '');
+      if (title) title.textContent = 'Homelab OS';
+      if (closeBtn) closeBtn.hidden = true;
       this.root.classList.remove('app-context');
     }
   }
