@@ -72,7 +72,15 @@ Point `marketplaceUrl` at a local file URL in `data/config.json`:
 }
 ```
 
-Or override in tests via config PUT. Tarball URLs in the catalog may also use `file://` for offline installs.
+The catalog accepts HTTP(S) package URLs. An install request can also use a local file URL for testing.
+
+## Offline catalog
+
+The default store merges the remote catalog with the packaged copy in `marketplace/`, preferring the higher version. It uses local packages for matching release URLs and keeps the packaged catalog available when the network fails. Custom catalog URLs retain their own selection. The Installed tab also works with no catalog response.
+
+After rebuilding a release in an adjacent `HomelabOS-Plugins` checkout, run `python scripts/sync-marketplace.py` from HomelabOS to refresh the bundled catalog and tarballs. Use a new version for each published release.
+
+Install dependencies first. The store rejects missing dependencies, protects providers still in use, and rolls back a failed backend activation. [GPIO Core and CPU Fan](GPIO.md) provide a working service and consumer.
 
 ## After install
 

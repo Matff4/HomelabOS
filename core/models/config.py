@@ -23,7 +23,7 @@ class SystemConfig(BaseModel):
     barHeight: BarHeight = "medium"
     widgetBarHeight: BarHeight = "medium"
     accentColor: AccentColor = "blue"
-    marketplaceUrl: AnyUrl | None = Field(default=DEFAULT_MARKETPLACE_URL)
+    marketplaceUrl: AnyUrl | None = Field(default=DEFAULT_MARKETPLACE_URL, validate_default=True)
     paneCount: int = Field(default=1, ge=1, le=8)
     taskbarActions: list[str] = Field(
         default_factory=list,

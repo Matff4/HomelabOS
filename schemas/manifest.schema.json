@@ -94,6 +94,23 @@
           ],
           "default": null,
           "title": "Settings"
+        },
+        "action_mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "toggle",
+                "momentary"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For type=action: toggle (latched) or momentary (press)",
+          "title": "Action Mode"
         }
       },
       "required": [
@@ -111,6 +128,7 @@
         "core": {
           "anyOf": [
             {
+              "pattern": "^\\d+\\.\\d+\\.\\d+$",
               "type": "string"
             },
             {
@@ -279,7 +297,6 @@
       "items": {
         "$ref": "#/$defs/ManifestComponent"
       },
-      "minItems": 1,
       "title": "Components",
       "type": "array"
     }

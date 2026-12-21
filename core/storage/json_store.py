@@ -7,9 +7,9 @@ import os
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
-from typing import TypeVar
+from typing import Generic, TypeVar
 
-from pydantic import BaseModel, RootModel, ValidationError
+from pydantic import BaseModel, ValidationError
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -18,7 +18,7 @@ class JsonStoreError(Exception):
     """Raised when a JSON document cannot be read or written."""
 
 
-class JsonStore[T: BaseModel]:
+class JsonStore(Generic[T]):
     """Read/write a single JSON file validated by a Pydantic model."""
 
     def __init__(

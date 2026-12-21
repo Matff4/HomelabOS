@@ -25,6 +25,9 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     get_hal(mock=settings.mock_hal)
+    manager = get_plugin_manager(settings.apps_dir, settings.plugins_dir)
+    manager.discover()
+    manager.warm_backend_cache()
     bus = get_bus()
     bus._running = True
     logger.info(
@@ -43,6 +46,7 @@ async def lifespan(app: FastAPI):
         except asyncio.TimeoutError:
             logger.warning("Background publishers did not exit within 5s")
         bus.stop()
+        manager.close()
         get_hal(mock=settings.mock_hal).cleanup_all()
         logger.info("HomelabOS shutting down")
 
@@ -60,12 +64,6 @@ def create_app() -> FastAPI:
         ).model_dump(mode="json")
 
     app.include_router(api_router)
-
-    assert settings.apps_dir
-    assert settings.plugins_dir
-    plugin_manager = get_plugin_manager(settings.apps_dir, settings.plugins_dir)
-    plugin_manager.discover()
-    plugin_manager.warm_backend_cache()
 
     dist = settings.shell_dist_dir
     if dist and dist.is_dir() and (dist / "index.html").is_file():
@@ -103,5 +101,5 @@ def create_app() -> FastAPI:
 def reset_runtime() -> None:
     """Reset process-global singletons (tests)."""
     reset_bus()
-    reset_hal()
     reset_plugin_manager()
+    reset_hal()

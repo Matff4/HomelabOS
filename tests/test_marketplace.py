@@ -53,13 +53,6 @@ def test_marketplace_catalog_from_file(client, tmp_path):
     assert body["plugins"][0]["id"] == "sample"
 
 
-def test_demo_plugin_marked_bundled(client_with_demo):
-    response = client_with_demo.get("/api/plugins")
-    assert response.status_code == 200
-    demo = next(row for row in response.json() if row["id"] == "demo")
-    assert demo["bundled"] is True
-
-
 def test_config_default_marketplace_url(client):
     response = client.get("/api/config")
     assert response.status_code == 200

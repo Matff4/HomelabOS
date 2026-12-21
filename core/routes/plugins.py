@@ -1,12 +1,13 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
+from starlette.concurrency import run_in_threadpool
 
 from core.models.api import ComponentInfo, PluginHealth, PluginInstallRequest, PluginSummary
 from core.plugins.installer import (
     PluginInstallError,
+    download_package,
     install_error_to_http,
-    install_plugin_from_url,
+    install_plugin as install_package,
     remove_installed_plugin,
-    update_installed_plugin,
 )
 from core.plugins.loader import get_plugin_manager
 from core.settings import settings
@@ -45,15 +46,15 @@ async def plugin_health(plugin_id: str) -> PluginHealth:
 async def install_plugin(body: PluginInstallRequest) -> dict:
     bundled_dir, user_dir = _paths()
     try:
-        entry = install_plugin_from_url(body.url, bundled_dir=bundled_dir, user_dir=user_dir)
+        payload = await run_in_threadpool(download_package, body.url)
+        entry = install_package(body.url, payload=payload, bundled_dir=bundled_dir, user_dir=user_dir)
     except PluginInstallError as exc:
         raise install_error_to_http(exc) from exc
-    _manager().discover()
     return {
         "id": entry.id,
         "version": entry.version,
         "restart_required": False,
-        "message": "Plugin installed. Add widgets from Edit → +.",
+        "message": "Plugin installed.",
     }
 
 
@@ -61,15 +62,16 @@ async def install_plugin(body: PluginInstallRequest) -> dict:
 async def update_plugin(plugin_id: str, body: PluginInstallRequest) -> dict:
     bundled_dir, user_dir = _paths()
     try:
-        entry = update_installed_plugin(
-            plugin_id,
+        payload = await run_in_threadpool(download_package, body.url)
+        entry = install_package(
             body.url,
+            payload=payload,
+            expected_id=plugin_id,
             bundled_dir=bundled_dir,
             user_dir=user_dir,
         )
     except PluginInstallError as exc:
         raise install_error_to_http(exc) from exc
-    _manager().discover()
     return {
         "id": entry.id,
         "version": entry.version,
@@ -85,7 +87,6 @@ async def delete_plugin(plugin_id: str) -> dict:
         remove_installed_plugin(plugin_id, bundled_dir=bundled_dir, user_dir=user_dir)
     except PluginInstallError as exc:
         raise install_error_to_http(exc) from exc
-    _manager().discover()
     return {
         "id": plugin_id,
         "restart_required": False,

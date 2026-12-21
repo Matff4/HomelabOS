@@ -98,7 +98,6 @@ export class Workspace {
       layout.map((item) => clampLayoutItem(item, capacity)),
       capacity,
     );
-    await this.pruneOrphanLayout();
     if (JSON.stringify(this.layout) !== JSON.stringify(layout)) {
       await saveLayout(this.layout);
     }
@@ -260,6 +259,8 @@ export class Workspace {
     const node = grid?.engine.nodes.find((n) => n.id === instanceId);
     if (node?.el) grid?.removeWidget(node.el);
     this.layout = this.layout.filter((item) => item.instance_id !== instanceId);
+    const frame = this.iframeByInstance.get(instanceId);
+    if (frame) shellSSE.unregisterIframe(frame);
     this.iframeByInstance.delete(instanceId);
     this.instancePane.delete(instanceId);
     await saveLayout(this.layout);
@@ -269,16 +270,7 @@ export class Workspace {
   async refreshPlugins(): Promise<void> {
     this.components = new Map((await fetchComponents()).map((c) => [c.id, c]));
     this.layout = await fetchLayout();
-    await this.pruneOrphanLayout();
     this.renderGrid();
-  }
-
-  private async pruneOrphanLayout(): Promise<void> {
-    const valid = new Set(this.components.keys());
-    const pruned = this.layout.filter((item) => valid.has(item.component_id));
-    if (pruned.length === this.layout.length) return;
-    this.layout = pruned;
-    await saveLayout(pruned);
   }
 
   private paneStage(pane: number): HTMLElement | null {
@@ -344,6 +336,7 @@ export class Workspace {
   private renderGrid(): void {
     if (!this.config) return;
 
+    this.iframeByInstance.forEach((frame) => shellSSE.unregisterIframe(frame));
     this.iframeByInstance.clear();
     this.instancePane.clear();
     this.grids.forEach((grid) => grid.destroy(false));
@@ -417,7 +410,6 @@ export class Workspace {
         float: true,
         staticGrid: !this.editMode,
         animate: false,
-        disableOneColumnMode: true,
         draggable: { handle: '.widget-header, .grid-launcher-handle' },
       },
       gridEl,
@@ -447,7 +439,10 @@ export class Workspace {
 
     paneItems.forEach((item) => {
       const component = this.components.get(item.component_id);
+      // Explicit uninstalls clean the layout on the server. Keep positions
+      // and settings when a dependency or hardware device is temporarily down.
       if (component) this.mountGridItem(item, component, pane);
+      else this.mountUnavailable(item, grid);
     });
   }
 
@@ -578,6 +573,21 @@ export class Workspace {
       grid.margin(TILE_MARGIN);
     });
     requestAnimationFrame(() => this.syncAllSquareCellSizes());
+  }
+
+  private mountUnavailable(item: LayoutItem, grid: GridStack): void {
+    this.instancePane.set(item.instance_id, item.pane);
+    const { x, y, w, h } = item;
+    const element = grid.addWidget({ id: item.instance_id, x, y, w, h });
+    const body = document.createElement('div');
+    body.className = 'widget-unavailable-body';
+    body.textContent = item.component_id + ' unavailable';
+    const remove = document.createElement('button');
+    remove.className = 'widget-delete-btn';
+    remove.textContent = 'Remove';
+    remove.onclick = () => void this.removeWidget(item.instance_id);
+    body.appendChild(remove);
+    element?.querySelector('.grid-stack-item-content')?.appendChild(body);
   }
 
   private mountGridItem(item: LayoutItem, component: ComponentInfo, pane: number): void {

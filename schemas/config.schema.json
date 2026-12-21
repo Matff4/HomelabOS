@@ -84,6 +84,7 @@
       "type": "integer"
     },
     "taskbarActions": {
+      "description": "Deprecated \u2014 ignored by shell; grid shortcuts used instead",
       "items": {
         "type": "string"
       },

@@ -147,7 +147,15 @@ export class ShellSSE {
   }
 
   registerIframe(iframe: HTMLIFrameElement): void {
+    if (!iframe.isConnected) return;
     this.relayTargets.add(iframe);
+    // Plugin documents do not inherit cursor rules from the shell.
+    const doc = iframe.contentDocument;
+    if (doc && document.documentElement.classList.contains('kiosk-mode')) {
+      const style = doc.createElement('style');
+      style.textContent = 'html, html * { cursor: none !important; }';
+      doc.head?.appendChild(style);
+    }
   }
 
   unregisterIframe(iframe: HTMLIFrameElement): void {

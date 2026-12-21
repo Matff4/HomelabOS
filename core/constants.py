@@ -1,6 +1,6 @@
 """Frozen platform constants — Phase 0 contract."""
 
-CORE_VERSION = "1.0.0"
+from core import __version__ as CORE_VERSION
 PLUGIN_API_VERSION = 1
 SDK_VERSION = "1.0.0"
 

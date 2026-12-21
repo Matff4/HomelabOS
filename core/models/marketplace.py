@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 class MarketplaceEntry(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    id: str
+    id: str = Field(pattern=r"^[a-z][a-z0-9-]*$")
     name: str
     version: str = Field(pattern=r"^\d+\.\d+\.\d+$")
     tarball_url: HttpUrl

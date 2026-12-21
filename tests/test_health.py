@@ -1,16 +1,9 @@
-"""Phase 1 tests."""
-
-from fastapi.testclient import TestClient
-
-from core.app import create_app, reset_runtime
+from core import __version__
 
 
-def test_health():
-    reset_runtime()
-    with TestClient(create_app()) as client:
-        r = client.get("/api/health")
-        assert r.status_code == 200
-        body = r.json()
-        assert body["status"] == "ok"
-        assert body["version"] == "1.0.0"
-    reset_runtime()
+def test_health(client):
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["version"] == __version__

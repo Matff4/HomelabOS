@@ -37,6 +37,7 @@ def test_demo_plugins_discovered(client_with_demos):
     ids = {row["id"] for row in plugins}
     for plugin_id in DEMO_PLUGINS:
         assert plugin_id in ids
+        assert next(row for row in plugins if row["id"] == plugin_id)["bundled"] is True
 
     components = client_with_demos.get("/api/components").json()
     types = {row["type"] for row in components}

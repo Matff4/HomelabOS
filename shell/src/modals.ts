@@ -76,14 +76,19 @@ export class Modals {
         </div>
       </div>
     `);
-    this.root.querySelector('#modal-confirm')?.addEventListener('click', () => {
-      void Promise.resolve(onConfirm())
-        .then((keepOpen) => {
-          if (keepOpen !== false) this.close();
-        })
-        .catch((err) => {
-          showToast(err instanceof Error ? err.message : 'Action failed', 'error');
-        });
+    const confirm = this.root.querySelector<HTMLButtonElement>('#modal-confirm')!;
+    confirm.addEventListener('click', async () => {
+      if (confirm.disabled) return;
+      const buttons = this.root.querySelectorAll('button');
+      buttons.forEach((button) => { button.disabled = true; });
+      try {
+        const keepOpen = await onConfirm();
+        if (keepOpen !== false && confirm.isConnected) this.close();
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Action failed', 'error');
+      } finally {
+        buttons.forEach((button) => { button.disabled = false; });
+      }
     });
   }
 

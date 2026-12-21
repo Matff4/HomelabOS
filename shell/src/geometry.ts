@@ -249,7 +249,7 @@ export function widgetQuery(
   platform?: PlatformInfo | null,
 ): string {
   const params = new URLSearchParams({
-    kiosk: 'true',
+    kiosk: String(document.documentElement.classList.contains('kiosk-mode')),
     theme: config.theme,
     accent: config.accentColor,
     instance: instanceId,

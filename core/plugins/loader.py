@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import logging
 import sys
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 
 from fastapi import APIRouter, HTTPException
-from pydantic import ValidationError
 
 from core.constants import HIDDEN_BUNDLED_PLUGINS
 from core.models.manifest import PluginManifest
@@ -34,7 +34,8 @@ class PluginManager:
         self.user_dir = user_dir
         self.plugins: dict[str, LoadedPlugin] = {}
         self._routers: dict[str, APIRouter] = {}
-        self._router_mtimes: dict[str, float] = {}
+        self._modules: dict[str, ModuleType] = {}
+        self._resources: dict[str, ExitStack] = {}
 
     def discover(self) -> list[LoadedPlugin]:
         found: dict[str, LoadedPlugin] = {}
@@ -42,7 +43,7 @@ class PluginManager:
             if not root.is_dir():
                 continue
             for entry in sorted(root.iterdir()):
-                if not entry.is_dir():
+                if entry.name.startswith(".") or not entry.is_dir():
                     continue
                 manifest_path = entry / "manifest.json"
                 if not manifest_path.is_file():
@@ -50,13 +51,14 @@ class PluginManager:
                 try:
                     raw = json.loads(manifest_path.read_text(encoding="utf-8"))
                     manifest = PluginManifest.model_validate(raw)
-                except (json.JSONDecodeError, ValidationError) as exc:
+                except (ValueError, OSError) as exc:
                     logger.warning("Skipping plugin %s: invalid manifest (%s)", entry.name, exc)
                     continue
                 if manifest.id != entry.name:
                     logger.warning(
                         "Plugin folder %s id mismatch (manifest.id=%s)", entry.name, manifest.id
                     )
+                    continue
                 enabled, reason = assess_plugin_compatibility(manifest)
                 found[manifest.id] = LoadedPlugin(
                     manifest=manifest,
@@ -66,63 +68,96 @@ class PluginManager:
                     incompatible_reason=reason,
                 )
 
-        removed = set(self._routers) - set(found)
-        for plugin_id in removed:
-            self._routers.pop(plugin_id, None)
-            self._router_mtimes.pop(plugin_id, None)
-            sys.modules.pop(f"homelabos.plugins.{plugin_id}", None)
-
+        for plugin_id in list(self._modules):
+            if plugin_id not in found:
+                self.unload(plugin_id)
         self.plugins = found
-        return list(self.plugins.values())
+        return list(found.values())
+
+    def dependents(self, plugin_id: str) -> list[str]:
+        return [key for key, plugin in self.plugins.items()
+                if plugin_id in (plugin.manifest.dependencies or [])]
+
+    def unload(self, plugin_id: str) -> None:
+        # Dependencies enter the cache before consumers. Stop consumers first.
+        if plugin_id not in self._modules:
+            return
+        for key in self.dependents(plugin_id):
+            self.unload(key)
+        try:
+            self._resources.pop(plugin_id).close()
+        except Exception:
+            logger.exception("[%s] cleanup failed", plugin_id)
+        self._modules.pop(plugin_id)
+        self._routers.pop(plugin_id, None)
+        sys.modules.pop(f"homelabos.plugins.{plugin_id}", None)
+        if plugin_id in self.plugins:
+            self.plugins[plugin_id].backend_loaded = False
+
+    def close(self) -> None:
+        for key in reversed(list(self._modules)):
+            self.unload(key)
 
     def warm_backend_cache(self) -> None:
-        """Pre-load plugin backends at startup (optional; also loads lazily on first request)."""
         for plugin_id in self.plugins:
-            self.get_backend_router(plugin_id)
+            self._activate(plugin_id, set())
+
+    def _activate(self, key: str, visiting: set[str]) -> None:
+        plugin = self.plugins[key]
+        if not plugin.enabled or key in self._modules:
+            return
+        manifest = plugin.manifest
+        for dep in manifest.dependencies or []:
+            if dep in visiting or dep == key:
+                plugin.enabled = False
+                plugin.incompatible_reason = f"Circular dependency on {dep}"
+                return
+            if dep in self.plugins:
+                self._activate(dep, visiting | {key})
+            if dep not in self.plugins or not self.plugins[dep].enabled:
+                plugin.enabled = False
+                plugin.incompatible_reason = f"Install or repair dependency: {dep}"
+                return
+
+        path = plugin.directory / (manifest.backend or "main.py")
+        if not manifest.backend and not path.is_file():
+            return
+
+        name = f"homelabos.plugins.{key}"
+        module = ModuleType(name)
+        module.__file__ = str(path)
+        sys.modules[name] = module
+        try:
+            with ExitStack() as stack:
+                # Read fresh source even for same-size, same-mtime package updates.
+                exec(compile(path.read_bytes(), str(path), "exec"), module.__dict__)
+                if not isinstance(getattr(module, "router", None), APIRouter):
+                    raise ValueError("Backend must define an APIRouter named router")
+                if hasattr(module, "setup"):
+                    services = {}
+                    for dep in manifest.dependencies or []:
+                        provider = self._modules.get(dep)
+                        if hasattr(provider, "service_for"):
+                            services[dep] = stack.enter_context(provider.service_for(key))
+                    cleanup = module.setup(services)
+                    if cleanup is not None:
+                        if not callable(cleanup):
+                            raise TypeError("setup must return a cleanup function or None")
+                        stack.callback(cleanup)
+                self._resources[key] = stack.pop_all()
+        except Exception as exc:
+            sys.modules.pop(name, None)
+            logger.exception("[%s] backend load failed", key)
+            plugin.enabled = False
+            plugin.incompatible_reason = f"Backend failed to load: {exc}"
+            return
+        self._modules[key] = module
+        self._routers[key] = module.router
+        plugin.backend_loaded = True
 
     def get_backend_router(self, plugin_id: str) -> APIRouter | None:
         plugin = self.plugins.get(plugin_id)
-        if plugin is None or not plugin.enabled:
-            return None
-
-        backend_path = plugin.directory / (plugin.manifest.backend or "main.py")
-        if not plugin.manifest.backend and not backend_path.is_file():
-            return None
-        if not backend_path.is_file():
-            return None
-
-        mtime = backend_path.stat().st_mtime
-        cached = self._routers.get(plugin_id)
-        if cached is not None and self._router_mtimes.get(plugin_id) == mtime:
-            plugin.backend_loaded = True
-            return cached
-
-        module_name = f"homelabos.plugins.{plugin_id}"
-        sys.modules.pop(module_name, None)
-
-        spec = importlib.util.spec_from_file_location(module_name, backend_path)
-        if spec is None or spec.loader is None:
-            return None
-
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[module_name] = module
-        try:
-            spec.loader.exec_module(module)
-        except Exception as exc:
-            logger.exception("[%s] backend load failed: %s", plugin_id, exc)
-            plugin.backend_loaded = False
-            return None
-
-        router = getattr(module, "router", None)
-        if router is None:
-            plugin.backend_loaded = False
-            return None
-
-        self._routers[plugin_id] = router
-        self._router_mtimes[plugin_id] = mtime
-        plugin.backend_loaded = True
-        logger.info("[%s] backend loaded for hot dispatch", plugin_id)
-        return router
+        return self._routers.get(plugin_id) if plugin and plugin.enabled else None
 
     def summaries(self) -> list[dict]:
         rows: list[dict] = []
@@ -194,6 +229,11 @@ class PluginManager:
         backend_path = plugin.directory / (plugin.manifest.backend or "main.py")
         if backend_path.is_file() and not plugin.backend_loaded:
             return {"id": plugin_id, "status": "degraded", "message": "Backend failed to load"}
+        module = self._modules.get(plugin_id)
+        if hasattr(module, "health_message"):
+            message = module.health_message()
+            if message:
+                return {"id": plugin_id, "status": "degraded", "message": message}
         return {"id": plugin_id, "status": "ok", "message": None}
 
 
@@ -210,6 +250,5 @@ def get_plugin_manager(bundled_dir: Path, user_dir: Path) -> PluginManager:
 def reset_plugin_manager() -> None:
     global _manager
     if _manager is not None:
-        for plugin_id in list(_manager._routers):
-            sys.modules.pop(f"homelabos.plugins.{plugin_id}", None)
+        _manager.close()
     _manager = None

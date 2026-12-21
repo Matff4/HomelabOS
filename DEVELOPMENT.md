@@ -38,6 +38,20 @@ curl -s http://localhost:8000/api/plugins
 pytest
 ```
 
+## Regression checks
+
+Run `python -m pytest` for API tests including real release archives, mock GPIO, rollback, cold starts and cleanup. After building the shell and SDK, run the browser checks from `shell/`.
+
+```bash
+npm run typecheck
+npx playwright install chromium
+npm test
+```
+
+The test launches a temporary local API with isolated data and simulated hardware, exercises the dashboard at 1280 × 400, and checks both close paths and cursor behavior. Set `BROWSER_CHANNEL=msedge` to use an installed Edge browser.
+
+The kiosk launcher uses `?kiosk=true`. The Cage service sets `XCURSOR_PATH` to a private theme containing a one-pixel transparent Xcursor named `left_ptr`. This hides the startup pointer even before the first motion event. Verify the compositor layer with `grim -c` from the kiosk session.
+
 ## JSON schemas
 
 Pydantic models in `core/models/` are the source of truth. Regenerate after model changes:

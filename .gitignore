@@ -15,6 +15,7 @@ node_modules/
 shell/dist/
 
 # Runtime data
+data/dev-vnc.password
 data/*.json
 data/plugins/
 !data/.gitkeep

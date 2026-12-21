@@ -77,7 +77,7 @@ Validated against `PluginManifest` (`core/models/manifest.py`). Minimal example:
 | `api_version` | Must be `1` for HomelabOS 1.0.x (see [api_version](#api_version-compatibility)) |
 | `backend` | Python module path relative to plugin root; omit if no API |
 | `requires.core` | Optional minimum core semver (enforced on install in Phase 4) |
-| `dependencies` | Other plugin ids (future) |
+| `dependencies` | Required plugin IDs, loaded first. See [services and GPIO](GPIO.md). |
 | `components[].id` | Globally unique across all plugins |
 | `components[].type` | `widget`, `app`, or `action` — see [Component types](#component-types) |
 | `components[].entry` | HTML path relative to plugin root |

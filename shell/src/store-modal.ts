@@ -28,7 +28,8 @@ function catalogEntry(
   installed: PluginSummary | undefined,
   platform: PlatformInfo,
 ): { status: string; action: 'install' | 'update' | 'installed' | 'bundled' | 'incompatible' } {
-  if (entry.api_version > platform.plugin_api_version) {
+  if (entry.api_version > platform.plugin_api_version ||
+      (entry.homelabos_min && semverLt(platform.core_version, entry.homelabos_min))) {
     return { status: 'Requires newer HomelabOS core', action: 'incompatible' };
   }
   if (installed?.bundled) return { status: 'Bundled with core', action: 'bundled' };
@@ -90,7 +91,9 @@ async function renderStore(
 
   try {
     const [catalog, installed, platform] = await Promise.all([
-      fetchMarketplaceCatalog(),
+      tab === 'installed'
+        ? fetchMarketplaceCatalog().catch((): MarketplaceCatalog => ({ version: 1, plugins: [] }))
+        : fetchMarketplaceCatalog(),
       fetchPlugins(),
       fetchPlatform(),
     ]);
@@ -104,7 +107,7 @@ async function renderStore(
       bindInstalledActions(modals, body, catalog, onChanged);
     }
   } catch (err) {
-    body.innerHTML = `<p class="store-error">${err instanceof Error ? err.message : 'Failed to load store'}</p>`;
+    body.textContent = err instanceof Error ? err.message : 'Failed to load store';
   }
 }
 
@@ -196,7 +199,8 @@ function bindCatalogActions(
       if (!entry) return;
 
       const verb = action === 'update' ? 'Update' : 'Install';
-      if (entry.api_version > platform.plugin_api_version) {
+      if (entry.api_version > platform.plugin_api_version ||
+      (entry.homelabos_min && semverLt(platform.core_version, entry.homelabos_min))) {
         notifyPluginAction('This plugin requires a newer HomelabOS core.', 'error');
         return;
       }

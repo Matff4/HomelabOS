@@ -1,3 +1,4 @@
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -112,7 +113,8 @@ def test_demo_plugin_hidden_from_shell_lists(client_with_demo):
     assert widget.status_code == 200
 
 
-def test_plugin_install_not_implemented(client):
+@patch("core.plugins.installer.urlopen", side_effect=OSError("offline"))
+def test_plugin_download_error(_download, client):
     response = client.post("/api/plugins/install", json={"url": "https://example.com/not-a-real.tgz"})
     assert response.status_code == 502
 

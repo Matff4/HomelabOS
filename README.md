@@ -27,6 +27,10 @@ homelabos-update --dev-vnc      # mirror kiosk display via VNC (development)
 homelabos-update --no-dev-vnc   # remove VNC
 ```
 
+## Pi 4 fan and GPIO
+
+See [GPIO Core and CPU Fan](docs/GPIO.md) for hardware PWM setup, widget controls and the plugin service interface.
+
 ## Dev VNC
 
 Mirrors the exact Cage/Chromium kiosk output using **wayvnc** (Wayland-native).
@@ -35,7 +39,7 @@ Mirrors the exact Cage/Chromium kiosk output using **wayvnc** (Wayland-native).
 homelabos-update --dev-vnc
 ```
 
-Connect with TigerVNC or RealVNC Viewer to `<pi-ip>:5900` — no VNC login in dev mode (trusted LAN). The Wayland session is owned by your Unix user (eg `pi`).
+Connect with TigerVNC or RealVNC Viewer to `<pi-ip>:5900` — use the credentials printed by the VNC installer. Keep this development service on a trusted LAN. The Wayland session is owned by your Unix user (eg `pi`).
 
 ```bash
 sudo /opt/homelabos/scripts/dev-vnc.sh status

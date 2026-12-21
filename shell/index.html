@@ -4,9 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Homelab OS</title>
+  <script>
+    if (new URLSearchParams(location.search).get('kiosk') === 'true') {
+      document.documentElement.classList.add('kiosk-mode');
+    }
+  </script>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,1,0" />
   <!-- Critical layout: must work even if the Vite CSS bundle fails to load -->
   <style>
+    html.kiosk-mode, html.kiosk-mode * { cursor: none !important; }
     :root {
       color-scheme: dark;
       --bg: #1e1e2e;

@@ -1,6 +1,6 @@
-from typing import Any, Literal
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 ComponentType = Literal["widget", "app", "action"]
@@ -54,7 +54,7 @@ class ManifestComponent(BaseModel):
 class ManifestRequires(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    core: str | None = Field(default=None, description="Minimum HomelabOS core semver")
+    core: str | None = Field(default=None, pattern=r"^\d+\.\d+\.\d+$", description="Minimum HomelabOS core semver")
 
 
 class PluginManifest(BaseModel):
@@ -69,11 +69,19 @@ class PluginManifest(BaseModel):
     requires: ManifestRequires | None = None
     dependencies: list[str] | None = None
     backend: str | None = Field(default=None, description="Python entry module, e.g. main.py")
-    components: list[ManifestComponent] = Field(min_length=1)
+    components: list[ManifestComponent]
+
+    @model_validator(mode="after")
+    def validate_plugin(self) -> "PluginManifest":
+        if not self.components and not self.backend:
+            raise ValueError("A plugin needs components or a backend")
+        for path in [self.backend, *(item.entry for item in self.components)]:
+            if path is not None and (not path or ":" in path or "\\" in path
+                                     or path.startswith("/") or ".." in path.split("/")):
+                raise ValueError("Plugin paths must be relative to the package")
+        return self
 
     @field_validator("dependencies")
     @classmethod
     def strip_empty_dependencies(cls, value: list[str] | None) -> list[str] | None:
-        if value is not None and len(value) == 0:
-            return None
-        return value
+        return list(dict.fromkeys(value)) if value else None

@@ -37,10 +37,7 @@ async function boot(): Promise<void> {
     applyTheme(config);
 
     const display = await fetchDisplay().catch(() => null);
-    const kiosk =
-      new URLSearchParams(window.location.search).get('kiosk') === 'true' ||
-      display?.kiosk === true;
-    if (kiosk) document.body.classList.add('kiosk-mode');
+    const kiosk = document.documentElement.classList.contains('kiosk-mode');
     const physical = getPhysicalDisplay(display);
     const browser = getBrowserViewport();
     syncBrowserViewport();
@@ -61,14 +58,9 @@ async function boot(): Promise<void> {
     const taskbar = new Taskbar(taskbarEl, config);
     taskbar.bindStats();
 
-    const handleCloseApp = (): void => {
-      closeAppOverlay();
-      taskbar.setAppContext(null);
-    };
-
     const handleOpenApp = (component: ComponentInfo): void => {
-      openAppOverlay(component, config, platform, handleCloseApp);
-      taskbar.setAppContext(component.name, handleCloseApp);
+      openAppOverlay(component, config, platform, () => taskbar.setAppContext(null));
+      taskbar.setAppContext(component.name, closeAppOverlay);
     };
 
     const workspace = new Workspace(slider, modals, (enabled) => {

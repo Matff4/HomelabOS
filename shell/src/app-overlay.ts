@@ -2,9 +2,14 @@ import type { ComponentInfo, PlatformInfo, SystemConfig } from './types';
 import { accentColor, shellSSE } from './api';
 import { widgetQuery } from './geometry';
 
-let overlayEl: HTMLElement | null = null;
-let messageHandler: ((event: MessageEvent) => void) | null = null;
-let closeHandler: (() => void) | null = null;
+let active: { frame: HTMLIFrameElement; onClose?: () => void } | null = null;
+
+function onMessage(event: MessageEvent): void {
+  if (active && event.source === active.frame.contentWindow &&
+      event.origin === location.origin && event.data?.type === 'CLOSE_APP') {
+    closeAppOverlay();
+  }
+}
 
 export function openAppOverlay(
   component: ComponentInfo,
@@ -17,46 +22,38 @@ export function openAppOverlay(
   const instanceId = `app_${Date.now()}`;
   const src = `${component.entry_url}?${widgetQuery(config, instanceId, platform)}`;
 
-  overlayEl = document.createElement('div');
-  overlayEl.className = 'app-overlay';
-  overlayEl.innerHTML = `<iframe class="app-overlay-frame" src="${src}" title="${component.name}"></iframe>`;
-
-  document.body.appendChild(overlayEl);
-  document.body.classList.add('app-open');
-  closeHandler = onClose ?? null;
-
-  const iframe = overlayEl.querySelector('iframe') as HTMLIFrameElement;
-
+  const overlay = document.createElement('div');
+  overlay.className = 'app-overlay';
+  const iframe = document.createElement('iframe');
+  iframe.className = 'app-overlay-frame';
+  iframe.title = component.name;
+  iframe.src = src;
+  active = { frame: iframe, onClose };
+  window.addEventListener('message', onMessage);
   iframe.addEventListener('load', () => {
+    if (active?.frame !== iframe) return;
     shellSSE.registerIframe(iframe);
     iframe.contentWindow?.postMessage(
-      {
-        type: 'OS_THEME_UPDATE',
-        theme: config.theme,
-        accent: accentColor(config),
-      },
-      '*',
+      { type: 'OS_THEME_UPDATE', theme: config.theme, accent: accentColor(config) },
+      location.origin,
     );
   });
-
-  if (!messageHandler) {
-    messageHandler = (event: MessageEvent) => {
-      if (event.data?.type === 'CLOSE_APP') closeAppOverlay();
-    };
-    window.addEventListener('message', messageHandler);
-  }
+  overlay.appendChild(iframe);
+  document.body.appendChild(overlay);
+  document.body.classList.add('app-open');
 }
 
 export function closeAppOverlay(): void {
-  const iframe = overlayEl?.querySelector('iframe') as HTMLIFrameElement | null;
-  if (iframe) shellSSE.unregisterIframe(iframe);
-  overlayEl?.remove();
-  overlayEl = null;
+  if (!active) return;
+  const { frame, onClose } = active;
+  active = null;
+  window.removeEventListener('message', onMessage);
+  shellSSE.unregisterIframe(frame);
+  frame.parentElement?.remove();
   document.body.classList.remove('app-open');
-  closeHandler?.();
-  closeHandler = null;
+  onClose?.();
 }
 
 export function isAppOverlayOpen(): boolean {
-  return overlayEl !== null;
+  return active !== null;
 }

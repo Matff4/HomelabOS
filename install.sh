@@ -152,7 +152,7 @@ apt-get install -y --no-install-recommends \
 
 HARDWARE_EXTRAS=""
 if [[ "$ARCH" == "aarch64" || "$ARCH" == "armv7l" ]]; then
-  apt-get install -y --no-install-recommends python3-lgpio || true
+  apt-get install -y --no-install-recommends python3-lgpio python3-libgpiod || true
   HARDWARE_EXTRAS="gpiozero"
 fi
 
@@ -183,7 +183,7 @@ elif [[ "$is_local_checkout" -eq 1 ]]; then
   mkdir -p "$INSTALL_DIR"
   rsync -a --delete \
     --exclude '.git' --exclude 'old' --exclude 'node_modules' \
-    --exclude '.venv' --exclude 'shell/dist' --exclude 'data/*.json' \
+    --exclude '.venv' --exclude 'shell/dist' --exclude 'data/' --exclude '.env' \
     "$LOCAL_REPO/" "$INSTALL_DIR/"
 else
   deploy_git
@@ -207,6 +207,14 @@ sudo -u "$SERVICE_USER" "$INSTALL_DIR/.venv/bin/pip" install --upgrade pip wheel
 sudo -u "$SERVICE_USER" "$INSTALL_DIR/.venv/bin/pip" install -r "$INSTALL_DIR/requirements.txt"
 if [[ -n "$HARDWARE_EXTRAS" ]]; then
   sudo -u "$SERVICE_USER" "$INSTALL_DIR/.venv/bin/pip" install $HARDWARE_EXTRAS
+  # Make distribution GPIO drivers visible inside the isolated venv.
+  if [[ -f /usr/lib/python3/dist-packages/lgpio.py ]]; then
+    SITE_DIR=$("$INSTALL_DIR/.venv/bin/python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
+    echo /usr/lib/python3/dist-packages > "$SITE_DIR/pi-drivers.pth"
+  fi
+  if ! "$INSTALL_DIR/.venv/bin/python" -c 'from gpiod import request_lines' 2>/dev/null; then
+    sudo -u "$SERVICE_USER" "$INSTALL_DIR/.venv/bin/pip" install 'gpiod>=2.1,<3'
+  fi
 fi
 
 # ── Environment + systemd (API) — before slow npm step ────────────────────────
@@ -331,6 +339,9 @@ Conflicts=getty@tty1.service
 User=$SERVICE_USER
 Environment=XDG_RUNTIME_DIR=/run/user/$SERVICE_UID
 Environment=XDG_SESSION_TYPE=wayland
+# Cage sets left_ptr before Chromium receives its first pointer event.
+Environment=XCURSOR_PATH=$INSTALL_DIR/scripts/install/xcursor
+Environment=XCURSOR_THEME=default
 PAMName=login
 TTYPath=/dev/tty1
 TTYReset=yes
