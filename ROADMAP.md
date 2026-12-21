@@ -13,10 +13,10 @@ homelabos/                    # Platform (this repo)
 ├── core/                     # Python platform (FastAPI)
 ├── shell/                    # TypeScript kiosk UI (Vite)
 ├── sdk/                      # Plugin SDK (built → shell/dist/sdk/)
-├── apps/demo-widget/         # Reference widget plugin (bundled)
-├── apps/demo-buttons/        # Reference action plugin — momentary + toggle
-├── apps/demo-app/            # Reference fullscreen app plugin
-├── apps/demo/                # Legacy reference (hidden from store/drawer)
+├── tests/fixtures/apps/demo-widget/         # Reference widget fixture
+├── tests/fixtures/apps/demo-buttons/        # Reference action plugin — momentary + toggle
+├── tests/fixtures/apps/demo-app/            # Reference fullscreen app plugin
+├── tests/fixtures/apps/demo/                # Legacy reference (hidden from store/drawer)
 ├── schemas/                  # JSON Schema for manifest, layout, config
 ├── data/                     # Runtime JSON (gitignored contents)
 ├── scripts/                  # install.sh, dev helpers, systemd templates
@@ -82,7 +82,7 @@ Core stays stable; plugins move fast without breaking the kiosk.
 
 ### Phase 4 — Plugin platform ✅
 - [x] `data/registry.json` — installed plugin metadata
-- [x] `apps/` (bundled demo) + `data/plugins/` (user-installed)
+- [x] `apps/` (bundled plugins) + `data/plugins/` (user-installed)
 - [x] Implement `POST /api/plugins/install` (tarball URL → extract → register)
 - [x] Implement `POST /api/plugins/{id}/update` and `DELETE /api/plugins/{id}`
 - [x] `api_version` + HomelabOS version checks on install
@@ -108,8 +108,8 @@ Core stays stable; plugins move fast without breaking the kiosk.
 
 ### Phase 6 — Plugin content (next) ← **current**
 - [x] HomelabOS-Plugins repo v0.1 — catalog + **uptime** widget
-- [x] Bundled reference plugins: `demo-widget`, `demo-buttons` (momentary + toggle), `demo-app`
-- [ ] Reference plugin beyond demo (GPIO, read-only PVE, …)
+- [x] Test-only reference plugins: `demo-widget`, `demo-buttons` (momentary + toggle), `demo-app`
+- [x] GPIO Core, CPU Fan, Database Core and SmartPDU
 - [ ] PVE integration (full)
 - [ ] ESXi, fan control, and community plugins
 - **Not in core** — each plugin has its own release cycle

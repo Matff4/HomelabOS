@@ -1,4 +1,4 @@
-"""Bundled demo reference plugins (widget, actions, app)."""
+"""Test-only demo fixtures (widget, actions, app)."""
 
 import shutil
 from pathlib import Path
@@ -20,7 +20,7 @@ def client_with_demos(data_dir, apps_dir, monkeypatch):
     monkeypatch.setattr(settings, "dev", True)
     monkeypatch.setattr(settings, "mock_hal", True)
 
-    repo_apps = Path(__file__).resolve().parent.parent / "apps"
+    repo_apps = Path(__file__).resolve().parent / "fixtures" / "apps"
     for plugin_id in DEMO_PLUGINS:
         src = repo_apps / plugin_id
         if src.is_dir():

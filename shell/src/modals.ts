@@ -67,8 +67,8 @@ export class Modals {
     this.open(`
       <div class="modal-backdrop">
         <div class="modal-card modal-compact">
-          <div class="modal-header"><h2>${title}</h2></div>
-          <div class="modal-body"><p>${message}</p></div>
+          <div class="modal-header"><h2></h2></div>
+          <div class="modal-body"><p></p></div>
           <div class="modal-footer">
             <button type="button" class="modal-btn" data-modal-close>Cancel</button>
             <button type="button" class="modal-btn ${danger ? 'danger' : 'primary'}" id="modal-confirm">Confirm</button>
@@ -76,6 +76,8 @@ export class Modals {
         </div>
       </div>
     `);
+    this.root.querySelector('h2')!.textContent = title;
+    this.root.querySelector('.modal-body p')!.textContent = message;
     const confirm = this.root.querySelector<HTMLButtonElement>('#modal-confirm')!;
     confirm.addEventListener('click', async () => {
       if (confirm.disabled) return;

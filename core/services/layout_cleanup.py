@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from core.models.layout import Layout
 from core.models.manifest import PluginManifest
-from core.storage import layout_store
+from core.storage import config_store, layout_store
 
 logger = logging.getLogger(__name__)
 
@@ -40,3 +40,17 @@ def remove_layout_items_for_components(component_ids: set[str]) -> int:
         store.write(layout)
         logger.info("Removed %d layout item(s) for uninstalled plugin components", removed)
     return removed
+
+
+def retire_demo_tiles(plugins: dict) -> None:
+    """Migrate only the discontinued examples. Preserve all unrelated layout data."""
+    retired = {"demo_widget", "demo_app_panel", "demo_pulse", "demo_lamp", "demo_widget_panel"}
+    for plugin in plugins.values():
+        retired.difference_update(item.id for item in plugin.manifest.components)
+    if not retired:
+        return
+    remove_layout_items_for_components(retired)
+    config = config_store().read()
+    if retired.intersection(config.taskbarActions):
+        config.taskbarActions = [key for key in config.taskbarActions if key not in retired]
+        config_store().write(config)

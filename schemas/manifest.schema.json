@@ -100,7 +100,8 @@
             {
               "enum": [
                 "toggle",
-                "momentary"
+                "momentary",
+                "confirm"
               ],
               "type": "string"
             },
@@ -109,7 +110,7 @@
             }
           ],
           "default": null,
-          "description": "For type=action: toggle (latched) or momentary (press)",
+          "description": "For type=action: toggle, momentary, or confirm (prepare before execution)",
           "title": "Action Mode"
         }
       },

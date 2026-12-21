@@ -66,7 +66,7 @@ export interface ComponentInfo {
   size?: { w: number; h: number } | null;
   min_size?: { w: number; h: number } | null;
   settings?: WidgetSetting[] | null;
-  action_mode?: 'toggle' | 'momentary' | null;
+  action_mode?: 'toggle' | 'momentary' | 'confirm' | null;
 }
 
 export interface SSEMessage {

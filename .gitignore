@@ -18,6 +18,7 @@ shell/dist/
 data/dev-vnc.password
 data/*.json
 data/plugins/
+data/databases/
 !data/.gitkeep
 
 # Local-only prototype (not in GitHub repo)

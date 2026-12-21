@@ -57,7 +57,7 @@ async def system_power(body: PowerRequest) -> dict[str, str]:
 
 
 @router.get("/api/system/backup")
-async def system_backup() -> Response:
+def system_backup() -> Response:
     """Dev/SSH use — not exposed in kiosk UI."""
     payload = create_data_backup(settings.data_dir)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")

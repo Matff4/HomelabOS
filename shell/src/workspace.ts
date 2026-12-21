@@ -27,7 +27,7 @@ import {
   widgetQuery,
 } from './geometry';
 import { icon, icons } from './icons';
-import { fetchActionActive, invokePluginAction } from './actions';
+import { fetchActionActive, invokePluginAction, prepareAction } from './actions';
 import { showToast } from './toast';
 
 const MAX_PANES = 8;
@@ -674,14 +674,22 @@ export class Workspace {
     tile: HTMLElement,
   ): Promise<void> {
     try {
+      if (component.action_mode === 'confirm') {
+        const { message, token } = await prepareAction(component);
+        this.modals.confirm(component.name, message, async () => {
+          const result = await invokePluginAction(component, token);
+          showToast(result.state || 'Request sent', 'success');
+        });
+        return;
+      }
       const body = await invokePluginAction(component);
       if (component.action_mode === 'toggle') {
         tile.classList.toggle('active', Boolean(body.active));
       }
       const detail = body.state ? ` (${body.state})` : '';
       showToast(`${component.name}${detail}`, 'success');
-    } catch {
-      showToast(`${component.name}: action failed`, 'error');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Action failed', 'error');
     }
   }
 

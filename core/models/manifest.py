@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 ComponentType = Literal["widget", "app", "action"]
 SettingType = Literal["text", "number", "boolean", "select", "password"]
-ActionMode = Literal["toggle", "momentary"]
+ActionMode = Literal["toggle", "momentary", "confirm"]
 
 
 class ComponentSize(BaseModel):
@@ -47,7 +47,7 @@ class ManifestComponent(BaseModel):
     settings: list[WidgetSetting] | None = None
     action_mode: ActionMode | None = Field(
         default=None,
-        description="For type=action: toggle (latched) or momentary (press)",
+        description="For type=action: toggle, momentary, or confirm (prepare before execution)",
     )
 
 

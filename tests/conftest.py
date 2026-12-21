@@ -43,7 +43,7 @@ def client_with_demo(data_dir, apps_dir, monkeypatch):
     monkeypatch.setattr(settings, "dev", True)
     monkeypatch.setattr(settings, "mock_hal", True)
 
-    repo_demo = Path(__file__).resolve().parent.parent / "apps" / "demo"
+    repo_demo = Path(__file__).resolve().parent / "fixtures" / "apps" / "demo"
     shutil.copytree(repo_demo, apps_dir / "demo")
     reset_runtime()
     with TestClient(create_app()) as test_client:

@@ -41,7 +41,7 @@ async function test(page, base) {
     assert(await page.locator('.workspace-viewport').isVisible());
   }
   await page.locator('#btn-store').click();
-  for (const id of ['gpio-core','cpu-fan']) {
+  for (const id of ['gpio-core','cpu-fan','database-core','smart-pdu']) {
     await page.locator('[data-action=install][data-id="' + id + '"]').click();
     await page.locator('#modal-confirm').click();
     await page.locator('[data-action=installed][data-id="' + id + '"]').waitFor();
@@ -63,6 +63,51 @@ async function test(page, base) {
     el.scrollHeight <= innerHeight && el.scrollWidth <= innerWidth &&
     document.querySelector('#controls').getBoundingClientRect().bottom <= innerHeight
   ), 'Fan controls must fit on a single row tile');
+  // Render the live and history widgets with deterministic meter data.
+  await page.route('**/api/plugins/smart-pdu/status', route => route.fulfill({ json: {
+    online:true, reading:{ts:1710000000,watts:81.3,amps:0.51,volts:240.5,kwh:5.29,
+      hz:49.9,battery_v:4.21,pf:0.66,relay:'ON'}
+  }}));
+  await page.route('**/api/plugins/smart-pdu/history?*', route => route.fulfill({ json: {
+    start:0,end:900,bucket:15,points:[{ts:891,watts:81.3,low:79,high:85,samples:1}]
+  }}));
+  const layoutUrl = base + '/api/layout';
+  const original = await (await page.request.get(layoutUrl)).json();
+  const tiles = ['pdu_live','pdu_history','pdu_cycle'].map((key,i) => ({
+    instance_id:key, component_id:key, x:i*4, y:1, w:i===2?1:4, h:i===2?1:2, pane:0,config:{}
+  }));
+  assert((await page.request.put(layoutUrl, {data:[...original,...tiles]})).ok());
+  await page.reload();
+  await page.waitForSelector('body[data-shell-ready]');
+  const rack = page.frameLocator('iframe[title="Rack Power"]');
+  await rack.getByText('81.3', {exact:true}).waitFor();
+  const history = page.frameLocator('iframe[title="Power History"]');
+  await history.getByText(/Peak 85/).waitFor();
+  await history.getByRole('button',{name:'24h'}).click();
+  await history.getByText('24h ago').waitFor();
+  for (const widget of [rack, history]) {
+    assert(await widget.locator('body').evaluate(el =>
+      el.scrollWidth <= innerWidth && el.scrollHeight <= innerHeight));
+  }
+  const action = '**/api/plugins/smart-pdu/action/pdu_cycle';
+  let cycles = 0;
+  await page.route(action + '/prepare', route => route.fulfill({json:{
+    token:'test-token',message:'Test rack power interruption for 20 seconds'
+  }}));
+  await page.route(action, route => {
+    assert.deepEqual(route.request().postDataJSON(), {mode:'confirm',token:'test-token'});
+    cycles++;
+    return route.fulfill({json:{state:'Simulated'}});
+  });
+  const trigger = page.locator('.grid-launcher-hit[title="Cycle rack"]');
+  await trigger.click();
+  await page.getByText(/interruption for 20 seconds/).waitFor();
+  await page.getByRole('button',{name:'Cancel'}).click();
+  assert.equal(cycles,0);
+  await trigger.click();
+  await page.locator('#modal-confirm').click();
+  await page.locator('#modal-confirm').waitFor({state:'hidden'});
+  assert.equal(cycles,1);
   await page.locator('#btn-store').click();
   await page.route('**/api/marketplace/catalog', route => route.abort());
   await page.locator('[data-tab=installed]').click();
@@ -93,6 +138,7 @@ async function main() {
   const child = spawn(existsSync(python) ? python : 'python', [
     '-m','uvicorn','core.app:create_app','--factory','--host','127.0.0.1','--port','0',
   ], { cwd: root, env: {...process.env, HOMELABOS_DATA_DIR:data, HOMELABOS_DEV:'true',
+        HOMELABOS_APPS_DIR:join(root,'tests/fixtures/apps'),
         HOMELABOS_PLUGINS_DIR:join(data,'plugins'), HOMELABOS_DISPLAY_WIDTH:'1280',
         HOMELABOS_DISPLAY_HEIGHT:'400'} });
   let browser;

@@ -156,7 +156,7 @@ if [[ "$ARCH" == "aarch64" || "$ARCH" == "armv7l" ]]; then
   HARDWARE_EXTRAS="gpiozero"
 fi
 
-for grp in video input render gpio i2c spi; do
+for grp in video input render gpio i2c spi dialout; do
   getent group "$grp" >/dev/null && usermod -aG "$grp" "$SERVICE_USER" || true
 done
 

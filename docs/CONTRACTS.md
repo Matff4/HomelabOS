@@ -324,7 +324,7 @@ This is **not** a separate product mode — the same contracts apply; HAL is moc
 - [x] JSON store + config/layout routes
 - [x] System stats/display/power routes
 - [x] SSE event bus + background publishers
-- [x] Plugin loader + `apps/demo/`
+- [x] Plugin loader + `tests/fixtures/apps/demo/`
 - [x] HAL mock (`HOMELABOS_DEV=1`) + gpiozero on Pi
 - [x] pytest (`tests/test_api.py`, `tests/test_hal.py`)
 

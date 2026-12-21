@@ -15,8 +15,10 @@ from core.hal import get_hal, reset_hal
 from core.models.api import HealthResponse
 from core.plugins.loader import get_plugin_manager, reset_plugin_manager
 from core.routes import api_router
+from core.services.layout_cleanup import retire_demo_tiles
 from core.services.tasks import run_publishers
 from core.settings import settings
+from core.storage.json_store import JsonStoreError
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +29,10 @@ async def lifespan(app: FastAPI):
     get_hal(mock=settings.mock_hal)
     manager = get_plugin_manager(settings.apps_dir, settings.plugins_dir)
     manager.discover()
+    try:
+        retire_demo_tiles(manager.plugins)
+    except (OSError, JsonStoreError):
+        logger.exception("Could not migrate demo tiles. Keeping plugin services available.")
     manager.warm_backend_cache()
     bus = get_bus()
     bus._running = True

@@ -39,7 +39,7 @@ apps/my-sensor/
 
 Rules:
 
-- Folder name **must match** `manifest.id` (e.g. `apps/demo` ↔ `"id": "demo"`).
+- Folder name **must match** `manifest.id` (e.g. `tests/fixtures/apps/demo` ↔ `"id": "demo"`).
 - Widget HTML is served at `/apps/{plugin_id}/{entry path}`.
 - Backend routes mount at `/api/plugins/{plugin_id}/…` when `main.py` exports `router`.
 
@@ -84,18 +84,10 @@ Validated against `PluginManifest` (`core/models/manifest.py`). Minimal example:
 | `components[].icon` | Material Symbols name (see shell taskbar) |
 | `components[].size` | Default grid footprint when added from drawer (`widget` only) |
 | `components[].min_size` | Minimum w×h in edit mode (`widget` only) |
-| `components[].action_mode` | `momentary` or `toggle` (`action` only) |
+| `components[].action_mode` | `momentary`, `toggle` or `confirm` (`action` only) |
 | `components[].settings` | Declarative fields for manifest-based settings form (`widget`) |
 
-Reference plugins (bundled, visible in store/drawer):
-
-| Plugin | Type | Path |
-|--------|------|------|
-| Demo Widget | `widget` | [`apps/demo-widget/`](../apps/demo-widget/) |
-| Demo Buttons | `action` (momentary + toggle) | [`apps/demo-buttons/`](../apps/demo-buttons/) |
-| Demo App | `app` (fullscreen) | [`apps/demo-app/`](../apps/demo-app/) |
-
-Legacy [`apps/demo/`](../apps/demo/) remains for old layouts but is hidden from the store and add drawer.
+Reference plugins live under [tests/fixtures/apps](../tests/fixtures/apps) for integration tests only. See [GPIO](GPIO.md) and [SmartPDU](SMART_PDU.md) for real services and consumers.
 
 ---
 
@@ -109,8 +101,8 @@ Dashboard tiles in the GridStack workspace. Users add them via **Edit → +**.
 
 - `size` / `min_size` — grid footprint (cells).
 - `settings` — optional declarative fields; shell renders a form in **Edit → gear**.
-- Runs in a sandboxed iframe with widget chrome (title bar, remove in edit mode).
-- See [`apps/demo-widget/`](../apps/demo-widget/) for SSE stats + manifest settings.
+- Runs in a same-origin iframe with widget chrome (title bar, remove in edit mode).
+- See [`tests/fixtures/apps/demo-widget/`](../tests/fixtures/apps/demo-widget/) for SSE stats + manifest settings.
 
 ### Action (`type: "action"`)
 
@@ -129,6 +121,8 @@ Body: { "mode": "momentary" | "toggle" }
 Response: { "ok": true, "state": "<plugin-defined>", "active"?: boolean }
 ```
 
+For `confirm` actions the shell first posts an empty JSON object to the action URL with `/prepare` appended. Return a `message` and a short-lived `token`. Only confirmation sends the action POST with mode `confirm` and that token. The backend must enforce expiry, replay protection and authorization.
+
 Optional state sync for toggle shortcuts:
 
 ```
@@ -136,7 +130,7 @@ GET /api/plugins/{plugin_id}/action/{component_id}/state
 Response: { "ok": true, "state": "on"|"off"|…, "active": boolean }
 ```
 
-Reference: [`apps/demo-buttons/main.py`](../apps/demo-buttons/main.py) — `demo_pulse` (momentary) and `demo_lamp` (toggle) in one plugin.
+Reference: [`tests/fixtures/apps/demo-buttons/main.py`](../tests/fixtures/apps/demo-buttons/main.py) — `demo_pulse` (momentary) and `demo_lamp` (toggle) in one plugin.
 
 `entry` HTML is optional (dev preview only); the shell draws the grid icon from manifest `name` + `icon`.
 
@@ -148,7 +142,7 @@ Homescreen launcher — a **1×1 icon** on the grid. Tap opens a **fullscreen vi
 - No iframe on the grid tile — only the launcher icon.
 - Fullscreen iframe uses SSE relay (same as widgets).
 - Close from taskbar ✕ or `HomelabOS.closeApp()` inside the app.
-- Reference: [`apps/demo-app/`](../apps/demo-app/).
+- Reference: [`tests/fixtures/apps/demo-app/`](../tests/fixtures/apps/demo-app/).
 
 ---
 
@@ -275,8 +269,7 @@ python scripts/dev.py
 pytest
 curl -s http://localhost:8000/api/plugins
 curl -s http://localhost:8000/api/components
-curl -s http://localhost:8000/api/plugins/demo-widget/ping
-curl -s -X POST http://localhost:8000/api/plugins/demo-buttons/action/demo_pulse -H 'Content-Type: application/json' -d '{"mode":"momentary"}'
+curl -s http://localhost:8000/api/plugins/smart-pdu/status
 ```
 
 Shell dev server (hot reload UI):

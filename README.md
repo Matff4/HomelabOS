@@ -27,6 +27,10 @@ homelabos-update --dev-vnc      # mirror kiosk display via VNC (development)
 homelabos-update --no-dev-vnc   # remove VNC
 ```
 
+## SmartPDU
+
+[SmartPDU and Database Core](docs/SMART_PDU.md) provide USB metering, 30 days of rack power history and a local, confirmed rack power cycle.
+
 ## Pi 4 fan and GPIO
 
 See [GPIO Core and CPU Fan](docs/GPIO.md) for hardware PWM setup, widget controls and the plugin service interface.
