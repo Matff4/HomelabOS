@@ -156,6 +156,13 @@ if [[ "$ARCH" == "aarch64" || "$ARCH" == "armv7l" ]]; then
   HARDWARE_EXTRAS="gpiozero"
 fi
 
+if [[ "$SKIP_KIOSK" != 1 ]]; then
+  apt-get install -y --no-install-recommends ddcutil || echo "DDC unavailable, using software blanking"
+  if modprobe i2c-dev; then
+    echo i2c-dev > /etc/modules-load.d/homelabos-display.conf
+  fi
+fi
+
 for grp in video input render gpio i2c spi dialout; do
   getent group "$grp" >/dev/null && usermod -aG "$grp" "$SERVICE_USER" || true
 done
@@ -220,6 +227,7 @@ fi
 # ── Environment + systemd (API) — before slow npm step ────────────────────────
 echo "==> [4/7] homelabos.service..."
 ENV_FILE="$INSTALL_DIR/.env"
+DDC_EDID="$(sed -nE 's/^HOMELABOS_DDC_EDID=([a-f0-9]{64})$/\1/p' "$ENV_FILE" 2>/dev/null | head -1 || true)"
 PREV_QUIET_BOOT=0
 PREV_DEV_VNC=0
 if [[ -f "$ENV_FILE" ]]; then
@@ -240,6 +248,7 @@ cat > "$ENV_FILE" <<EOF
 HOMELABOS_DEV=0
 HOMELABOS_HOST=0.0.0.0
 HOMELABOS_PORT=8000
+HOMELABOS_DDC_EDID=$DDC_EDID
 HOMELABOS_INSTALL_DIR=$INSTALL_DIR
 HOMELABOS_QUIET_BOOT=$QUIET_BOOT_VALUE
 HOMELABOS_DEV_VNC=$DEV_VNC_VALUE

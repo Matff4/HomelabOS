@@ -1,6 +1,6 @@
 [project]
 name = "homelabos"
-version = "1.2.0"
+version = "1.3.0"
 description = "Touchscreen kiosk for Raspberry Pi — monitor your homelab"
 requires-python = ">=3.11"
 dependencies = [

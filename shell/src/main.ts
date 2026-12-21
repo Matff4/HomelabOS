@@ -18,6 +18,7 @@ import {
   getPhysicalDisplay,
   taskbarHeight,
 } from './geometry';
+import { startDisplayIdle } from './display-idle';
 import { Modals } from './modals';
 import { Taskbar } from './taskbar';
 import { showToast } from './toast';
@@ -52,6 +53,7 @@ async function boot(): Promise<void> {
       throw new Error('Shell markup missing');
     }
 
+    const updateIdle = kiosk ? startDisplayIdle(config) : undefined;
     shellSSE.connect();
 
     const modals = new Modals();
@@ -101,6 +103,7 @@ async function boot(): Promise<void> {
     taskbar.onAddPane(() => void workspace.addPane());
     taskbar.onSettings(() => {
       modals.openSettings(config, (next) => {
+        updateIdle?.(next);
         Object.assign(config, next);
         taskbar.updateConfig(next);
         workspace.updateConfig(next);

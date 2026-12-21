@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     mock_hal: bool = False
     host: str = "0.0.0.0"
     port: int = 8000
+    ddc_edid: str = ""  # SHA-256 of a panel verified to wake over DDC/CI
 
     # Resolved at runtime relative to repo root
     root_dir: Path = Path(__file__).resolve().parent.parent

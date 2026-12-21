@@ -17,6 +17,12 @@ async function test(page, base) {
   page.on('pageerror', err => errors.push(err.message));
   page.setDefaultTimeout(7500);
   await page.route('https://fonts.**/*', route => route.abort());
+  await page.clock.install();
+  const panelActions = [];
+  await page.route('**/api/system/display/idle', route => {
+    panelActions.push(route.request().postDataJSON().action);
+    return route.fulfill({ json: { ok: true } });
+  });
   await page.goto(base + '/?kiosk=true');
   await page.waitForSelector('body[data-shell-ready]');
   const frame = page.frameLocator('.widget-iframe').first();
@@ -32,6 +38,12 @@ async function test(page, base) {
     assert.equal(await cursor(app.locator('h1')), 'none');
     await frame.locator('body').evaluate(() => parent.postMessage({type:'CLOSE_APP'}, '*'));
     assert.equal(await close.isVisible(), true);
+    if (method === 'sdk') {
+      await page.clock.fastForward(90000);
+      await app.locator('h1').tap();
+      await page.clock.fastForward(40000);
+      assert.equal(await page.locator('#display-idle').isVisible(), false);
+    }
     if (method === 'sdk') await app.locator('body').evaluate(() => window.HomelabOS.closeApp());
     else await close.click();
     await close.waitFor({state: 'hidden'});
@@ -100,6 +112,39 @@ async function test(page, base) {
     return route.fulfill({json:{state:'Simulated'}});
   });
   const trigger = page.locator('.grid-launcher-hit[title="Cycle rack"]');
+  const box = await trigger.boundingBox();
+  const tapOverAction = () => page.touchscreen.tap(box.x + box.width/2, box.y + box.height/2);
+  const shield = page.locator('#display-idle');
+  await page.clock.fastForward(90000);
+  await history.getByRole('button',{name:'1h',exact:true}).tap();
+  await page.clock.fastForward(40000);
+  assert.equal(await shield.isVisible(), false);
+  await page.clock.fastForward(81000);
+  assert.equal(await shield.getAttribute('data-state'), 'dim');
+  assert.equal(await shield.evaluate(el => el.style.opacity), '0.8');
+  await tapOverAction();
+  await shield.waitFor({state:'hidden'});
+  assert.equal(await page.locator('#modal-confirm').count(), 0);
+  const slept = page.waitForResponse('**/api/system/display/idle');
+  await page.clock.fastForward(301000);
+  await page.locator('#display-idle[data-state=sleep]').waitFor();
+  await slept;
+  assert.equal(panelActions.at(-1), 'sleep');
+  await tapOverAction();
+  await shield.waitFor({state:'hidden'});
+  assert.equal(panelActions.at(-1), 'wake');
+  assert.equal(await page.locator('#modal-confirm').count(), 0);
+  assert.equal(cycles,0);
+  await page.locator('#btn-settings').tap();
+  assert(await page.locator('#settings-form').evaluate(el => el.scrollHeight <= el.clientHeight + 1));
+  await page.selectOption('[name=displaySleepSeconds]', '60');
+  assert.equal(await page.locator('#settings-form').evaluate(el => el.checkValidity()),false);
+  await page.selectOption('[name=displayDimSeconds]', '0');
+  await page.selectOption('[name=displaySleepSeconds]', '0');
+  await page.getByRole('button',{name:'Save',exact:true}).tap();
+  await page.locator('#settings-form').waitFor({state:'hidden'});
+  await page.clock.fastForward(301000);
+  assert.equal(await shield.isVisible(),false);
   await trigger.click();
   await page.getByText(/interruption for 20 seconds/).waitFor();
   await page.getByRole('button',{name:'Cancel'}).click();
@@ -117,6 +162,7 @@ async function test(page, base) {
   assert.equal(await page.locator('.store-installed-remove[data-id=cpu-fan]').count(), 0);
   await page.goto(base);
   await page.waitForSelector('body[data-shell-ready]');
+  assert.equal(await page.locator('#display-idle').count(),0);
   assert.notEqual(await cursor(page.locator('#btn-edit')), 'none');
   assert.notEqual(await cursor(frame.locator('body')), 'none');
   await page.locator('.widget-unavailable-body').waitFor();

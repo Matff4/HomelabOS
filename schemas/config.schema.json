@@ -76,6 +76,52 @@
       "default": "https://raw.githubusercontent.com/Matff4/HomelabOS-Plugins/master/index.json",
       "title": "Marketplaceurl"
     },
+    "displayDimSeconds": {
+      "default": 120,
+      "enum": [
+        0,
+        15,
+        30,
+        60,
+        120,
+        300,
+        600,
+        900,
+        1800,
+        3600
+      ],
+      "title": "Displaydimseconds",
+      "type": "integer"
+    },
+    "displaySleepSeconds": {
+      "default": 300,
+      "enum": [
+        0,
+        15,
+        30,
+        60,
+        120,
+        300,
+        600,
+        900,
+        1800,
+        3600
+      ],
+      "title": "Displaysleepseconds",
+      "type": "integer"
+    },
+    "displayDimPercent": {
+      "default": 20,
+      "enum": [
+        10,
+        20,
+        30,
+        40,
+        50
+      ],
+      "title": "Displaydimpercent",
+      "type": "integer"
+    },
     "paneCount": {
       "default": 1,
       "maximum": 8,

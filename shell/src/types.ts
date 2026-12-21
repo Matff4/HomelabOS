@@ -7,6 +7,9 @@ export interface SystemConfig {
   accentColor: 'blue' | 'green' | 'purple' | 'red' | 'orange' | 'yellow';
   marketplaceUrl?: string | null;
   paneCount?: number;
+  displayDimSeconds: number;
+  displaySleepSeconds: number;
+  displayDimPercent: number;
 }
 
 export interface PlatformInfo {

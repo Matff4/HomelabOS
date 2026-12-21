@@ -2,9 +2,11 @@ import logging
 import shutil
 import subprocess
 from datetime import UTC, datetime
+from typing import Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
+from pydantic import BaseModel, ConfigDict
 
 from core.models.api import DisplayInfo, PowerRequest, SystemStats
 from core.services.backup import create_data_backup
@@ -45,6 +47,23 @@ async def system_stats() -> SystemStats:
 @router.get("/api/system/display")
 async def system_display() -> DisplayInfo:
     return detect_display(mock_hal=settings.mock_hal)
+
+
+class DisplayAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["sleep", "renew", "wake"]
+
+
+@router.post("/api/system/display/idle")
+def display_idle(request: Request, body: DisplayAction) -> dict[str, bool]:
+    origin = f"http://127.0.0.1:{settings.port}"
+    if (
+        not request.client or request.client.host != "127.0.0.1"
+        or request.headers.get("origin") != origin
+        or request.headers.get("host") != origin.removeprefix("http://")
+    ):
+        raise HTTPException(status_code=403, detail="Local kiosk only")
+    return {"ok": request.app.state.panel.transition(body.action)}
 
 
 @router.post("/api/system/power")

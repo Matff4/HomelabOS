@@ -8,6 +8,13 @@ import { showToast } from './toast';
 import { readWidgetSettingsForm, renderWidgetSettingsForm } from './widget-settings';
 import type { WidgetSetting } from './types';
 
+function idleOptions(selected: number): string {
+  return [0, 15, 30, 60, 120, 300, 600, 900, 1800, 3600].map(seconds => {
+    const label = !seconds ? 'Never' : seconds < 60 ? `${seconds} sec` : `${seconds / 60} min`;
+    return `<option value="${seconds}" ${seconds === selected ? 'selected' : ''}>${label}</option>`;
+  }).join('');
+}
+
 type ConfirmHandler = () => void | Promise<void | boolean>;
 
 export class Modals {
@@ -97,7 +104,7 @@ export class Modals {
   openSettings(config: SystemConfig, onSaved: (cfg: SystemConfig) => void): void {
     this.open(`
       <div class="modal-backdrop">
-        <div class="modal-card modal-wide">
+        <div class="modal-card modal-wide dashboard-settings">
           <div class="modal-header">
             <h2>Dashboard Settings</h2>
             <button type="button" class="taskbar-btn modal-close-btn" data-modal-close title="Close">
@@ -124,11 +131,23 @@ export class Modals {
               <label class="setting-row">Widget title bar
                 <select name="widgetBarHeight">${selectOptions(['small', 'medium', 'big'], config.widgetBarHeight)}</select>
               </label>
-              <label class="setting-row">Plugin store URL
+              <label class="setting-row store-url">Plugin store URL
                 <input type="url" name="marketplaceUrl" class="setting-input"
                   value="${config.marketplaceUrl ?? ''}"
                   placeholder="https://raw.githubusercontent.com/…/index.json" />
               </label>
+              <label class="setting-row">Dim after
+                <select name="displayDimSeconds">${idleOptions(config.displayDimSeconds)}</select>
+              </label>
+              <label class="setting-row">Dim brightness
+                <select name="displayDimPercent">${[10,20,30,40,50].map(p =>
+                  `<option value="${p}" ${p === config.displayDimPercent ? 'selected' : ''}>${p}%</option>`
+                ).join('')}</select>
+              </label>
+              <label class="setting-row">Sleep after
+                <select name="displaySleepSeconds">${idleOptions(config.displaySleepSeconds)}</select>
+              </label>
+              <span class="setting-row idle-hint">Kiosk inactivity<br>Tap once to wake</span>
             </div>
           </form>
           <div class="modal-footer">
@@ -140,7 +159,14 @@ export class Modals {
     `);
 
     const form = this.root.querySelector('#settings-form') as HTMLFormElement | null;
-    form?.addEventListener('submit', (event) => {
+    if (!form) return;
+    const dim = form.querySelector<HTMLSelectElement>('[name=displayDimSeconds]')!;
+    const sleep = form.querySelector<HTMLSelectElement>('[name=displaySleepSeconds]')!;
+    form.addEventListener('change', () => {
+      sleep.setCustomValidity(Number(sleep.value) && Number(sleep.value) <= Number(dim.value)
+        ? 'Set sleep later than dim, or choose Never.' : '');
+    });
+    form.addEventListener('submit', (event) => {
       event.preventDefault();
       const data = new FormData(form);
       const rawMarketplace = String(data.get('marketplaceUrl') ?? '').trim();
@@ -152,13 +178,16 @@ export class Modals {
         ramFormat: data.get('ramFormat') as SystemConfig['ramFormat'],
         barHeight: data.get('barHeight') as SystemConfig['barHeight'],
         widgetBarHeight: data.get('widgetBarHeight') as SystemConfig['widgetBarHeight'],
+        displayDimSeconds: Number(dim.value),
+        displaySleepSeconds: Number(sleep.value),
+        displayDimPercent: Number(data.get('displayDimPercent')),
         marketplaceUrl: rawMarketplace || null,
       };
       void saveConfig(next).then(() => {
         applyTheme(next);
         onSaved(next);
         this.close();
-      });
+      }).catch(() => showToast('Could not save dashboard settings', 'error'));
     });
   }
 

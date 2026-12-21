@@ -27,6 +27,10 @@ homelabos-update --dev-vnc      # mirror kiosk display via VNC (development)
 homelabos-update --no-dev-vnc   # remove VNC
 ```
 
+## Display sleep
+
+In **Dashboard Settings**, choose how long the kiosk waits before dimming and sleeping. By default it dims to 20% after two idle minutes and sleeps after five. Tap once to wake. [Display setup and recovery](docs/DISPLAY.md) covers HDMI DDC/CI and software blanking.
+
 ## SmartPDU
 
 [SmartPDU and Database Core](docs/SMART_PDU.md) provide USB metering, 30 days of rack power history and a local, confirmed rack power cycle.

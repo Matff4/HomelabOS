@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException
 
+from core.events.bus import get_bus
 from core.models.api import WidgetConfigPatch
 from core.models.config import SystemConfig
 from core.models.layout import Layout, LayoutItem
@@ -16,6 +17,9 @@ async def get_config() -> SystemConfig:
 @router.put("/api/config")
 async def put_config(body: SystemConfig) -> SystemConfig:
     config_store().write(body)
+    await get_bus().publish("system.idle", body.model_dump(include={
+        "displayDimSeconds", "displaySleepSeconds", "displayDimPercent",
+    }))
     return body
 
 

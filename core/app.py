@@ -15,6 +15,7 @@ from core.hal import get_hal, reset_hal
 from core.models.api import HealthResponse
 from core.plugins.loader import get_plugin_manager, reset_plugin_manager
 from core.routes import api_router
+from core.services.display_power import DisplayPower
 from core.services.layout_cleanup import retire_demo_tiles
 from core.services.tasks import run_publishers
 from core.settings import settings
@@ -42,10 +43,16 @@ async def lifespan(app: FastAPI):
         settings.dev,
         settings.mock_hal,
     )
+    panel = DisplayPower(settings.data_dir, "" if settings.mock_hal or settings.dev else settings.ddc_edid)
+    app.state.panel = panel
+    watchdog = asyncio.create_task(panel.watchdog(), name="display-wake")
     publisher = asyncio.create_task(run_publishers(bus), name="homelabos-publishers")
     try:
         yield
     finally:
+        watchdog.cancel()
+        await asyncio.gather(watchdog, return_exceptions=True)
+        await asyncio.to_thread(panel.transition, "wake")
         publisher.cancel()
         try:
             await asyncio.wait_for(asyncio.gather(publisher, return_exceptions=True), timeout=5.0)
