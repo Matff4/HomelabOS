@@ -87,6 +87,15 @@ func meshProxy() *httputil.ReverseProxy {
 			p.Out.Header.Del("X-Forwarded-Port")
 			p.SetXForwarded()
 		},
+		// MeshCentral sends no-referrer, which makes browsers serialize the
+		// Origin of a form POST as "null". Keep cross-site referrers private
+		// and require the real origin on every POST and WebSocket upgrade.
+		ModifyResponse: func(res *http.Response) error {
+			if strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") {
+				res.Header.Set("Referrer-Policy", "same-origin")
+			}
+			return nil
+		},
 		Transport: &http.Transport{ResponseHeaderTimeout: 30 * time.Second},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			http.Error(w, "Console service unavailable", 503)

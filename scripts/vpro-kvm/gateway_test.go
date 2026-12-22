@@ -7,6 +7,15 @@ import (
 	"testing"
 )
 
+func TestLoginFormOriginPolicy(t *testing.T) {
+	res := &http.Response{Header: make(http.Header)}
+	res.Header.Set("Content-Type", "text/html; charset=utf-8")
+	res.Header.Set("Referrer-Policy", "no-referrer")
+	if err := meshProxy().ModifyResponse(res); err != nil || res.Header.Get("Referrer-Policy") != "same-origin" {
+		t.Fatal("login form must preserve same-origin POSTs")
+	}
+}
+
 func TestBoundary(t *testing.T) {
 	const host = "panel.example.test"
 	const origin = "https://" + host
@@ -22,6 +31,8 @@ func TestBoundary(t *testing.T) {
 		{"/", host, "GET", "", "203.0.113.1:42", false, 403},
 		{"/", "untrusted.test", "GET", "", "192.0.2.1:42", false, 403},
 		{"/", host, "POST", "", "192.0.2.1:42", false, 403},
+		{"/", host, "POST", "null", "192.0.2.1:42", false, 403},
+		{"/", host, "POST", "https://untrusted.test", "192.0.2.1:42", false, 403},
 		{"/", host, "POST", origin, "192.0.2.1:42", false, 204},
 		{"/control.ashx", host, "GET", "https://untrusted.test", "192.0.2.1:42", true, 403},
 		{"/control.ashx", host, "GET", "", "192.0.2.1:42", true, 403},
