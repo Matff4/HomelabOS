@@ -19,6 +19,8 @@ data/dev-vnc.password
 data/*.json
 data/plugins/
 data/databases/
+data/agents/
+data/.display-wake-pending
 !data/.gitkeep
 
 # Local-only prototype (not in GitHub repo)

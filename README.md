@@ -27,6 +27,12 @@ homelabos-update --dev-vnc      # mirror kiosk display via VNC (development)
 homelabos-update --no-dev-vnc   # remove VNC
 ```
 
+## Agents and Proxmox VE
+
+Pair one [HomelabOS Agent](https://github.com/Matff4/HomelabOS-Agent) in a management LXC or VM through **Dashboard Settings → Agents**. The Pi accepts outbound agent connections on TCP 8443 (HOMELABOS_AGENT_PORT). Only allow trusted agent hosts to reach this port. Keep the existing dashboard and VNC on a trusted administration network. The kiosk and installed plugins are trusted code. Enrollment and PVE views require the loopback console or a local SSH tunnel.
+
+The Proxmox VE marketplace package includes cluster, node and guest widgets plus a fullscreen inventory. The agent stores the PVE token. Core holds recent snapshots in memory. Devices become offline after 60 seconds without reports. Revocation removes access and the latest report. The authority, TLS keys and device registry under data/agents are excluded from dashboard backups. Protect them separately or re-pair after recovery. Keep the system clocks synchronized. Set AGENT_BIN to a native built agent to include the TLS interoperability test in pytest.
+
 ## Display sleep
 
 In **Dashboard Settings**, choose how long the kiosk waits before dimming and sleeping. By default it dims to 20% after two idle minutes and sleeps after five. Tap once to wake. [Display setup and recovery](docs/DISPLAY.md) covers HDMI DDC/CI and software blanking.

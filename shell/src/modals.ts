@@ -3,6 +3,7 @@ import { applyTheme, saveConfig } from './api';
 import { bindAddDrawer, renderAddDrawer, type AddDrawerHandlers } from './add-drawer';
 import { selectOptions } from './format';
 import { icon, icons } from './icons';
+import { openAgents } from './agents';
 import { openPluginStore } from './store-modal';
 import { showToast } from './toast';
 import { readWidgetSettingsForm, renderWidgetSettingsForm } from './widget-settings';
@@ -107,6 +108,7 @@ export class Modals {
         <div class="modal-card modal-wide dashboard-settings">
           <div class="modal-header">
             <h2>Dashboard Settings</h2>
+            <button type="button" class="modal-btn" style="margin-left:auto" id="agents-btn">Agents</button>
             <button type="button" class="taskbar-btn modal-close-btn" data-modal-close title="Close">
               ${icon(icons.close)}
             </button>
@@ -159,6 +161,8 @@ export class Modals {
     `);
 
     const form = this.root.querySelector('#settings-form') as HTMLFormElement | null;
+    this.root.querySelector('#agents-btn')?.addEventListener('click', () =>
+      openAgents(this, () => this.openSettings(config, onSaved)));
     if (!form) return;
     const dim = form.querySelector<HTMLSelectElement>('[name=displayDimSeconds]')!;
     const sleep = form.querySelector<HTMLSelectElement>('[name=displaySleepSeconds]')!;

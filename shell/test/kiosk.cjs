@@ -58,7 +58,7 @@ async function test(page, base) {
     assert(await page.locator('.workspace-viewport').isVisible());
   }
   await page.locator('#btn-store').click();
-  for (const id of ['gpio-core','cpu-fan','database-core','smart-pdu']) {
+  for (const id of ['gpio-core','cpu-fan','database-core','smart-pdu','pve']) {
     await page.locator('[data-action=install][data-id="' + id + '"]').click();
     await page.locator('#modal-confirm').click();
     await page.locator('[data-action=installed][data-id="' + id + '"]').waitFor();
@@ -169,6 +169,47 @@ async function test(page, base) {
   await page.locator('#modal-confirm').click();
   await page.locator('.store-installed-remove[data-id=gpio-core]').waitFor();
   assert.equal(await page.locator('.store-installed-remove[data-id=cpu-fan]').count(), 0);
+  await page.locator('.store-modal .modal-close-btn').click();
+  await page.locator('#btn-settings').click();
+  await page.locator('#agents-btn').click();
+  await page.locator('#agent-create').tap();
+  await page.locator('#agent-invite input').waitFor();
+  assert.equal((await page.locator('#agent-invite input').inputValue()).length,64);
+  await page.locator('#agent-cancel').tap();
+  await page.locator('#agent-invite').waitFor({state:'hidden'});
+  await page.route('**/api/plugins/pve/status', route => route.fulfill({json:[{
+    id:'monitor-1',name:'Rack A',last_seen:1700000000,cpu:.25,memory:.52,
+    nodes:[{node:'pve01',status:'online',cpu:.25,mem:16*2**30,maxmem:32*2**30,
+      disk:35*2**30,maxdisk:100*2**30,uptime:432000}],
+    storage:[{storage:'vault',shared:true,status:'available',disk:2**40,maxdisk:2**42}],
+    guests:[{name:'router',vmid:100,type:'qemu',node:'pve01',status:'running',cpu:.1,
+      mem:2**30,maxmem:4*2**30,uptime:21300},
+      {name:'monitor',vmid:101,type:'lxc',node:'pve01',status:'running',cpu:.03,
+        mem:115*2**20,maxmem:512*2**20,uptime:985}]
+  }]}));
+  const pve = ['cluster','node','guests','inventory'].map((key,i) => ({
+    instance_id:key, component_id:'pve_'+key, x:i===3?0:i*4, y:i===3?2:0,
+    w:i===3?1:4,h:i===3?1:2,pane:0,config:{}
+  }));
+  assert((await page.request.put(layoutUrl,{data:[...pve,original.find(i=>i.instance_id==='missing')].filter(Boolean)})).ok());
+  await page.reload();
+  await page.waitForSelector('body[data-shell-ready]');
+  for(const [name,value] of [['Cluster','25%'],['Node','35%'],['Guests','VMs up']]){
+    const widget=page.frameLocator('iframe[title="PVE '+name+'"]');
+    await widget.getByText(value,{exact:true}).waitFor();
+    assert(await widget.locator('body').evaluate(() => document.documentElement.scrollHeight<=innerHeight+1));
+  }
+  if(process.env.PREVIEW_DIR) await page.screenshot({path:join(process.env.PREVIEW_DIR,'PVE-widgets.png')});
+  await page.locator('.grid-launcher-app .grid-launcher-hit').click();
+  const inv=page.frameLocator('.app-overlay-frame');
+  await inv.getByText('pve01',{exact:true}).waitFor();
+  await inv.getByRole('button',{name:'Guests'}).tap();
+  await inv.getByText('router').waitFor();
+  if(process.env.PREVIEW_DIR) await page.screenshot({path:join(process.env.PREVIEW_DIR,'PVE-guests.png')});
+  await inv.getByRole('button',{name:'Storage'}).tap();
+  await inv.getByText('Shared').waitFor();
+  await close.tap();
+  await close.waitFor({state:'hidden'});
   await page.goto(base);
   await page.waitForSelector('body[data-shell-ready]');
   assert.equal(await page.locator('#display-idle').count(),0);

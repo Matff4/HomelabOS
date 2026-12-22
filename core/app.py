@@ -15,6 +15,7 @@ from core.hal import get_hal, reset_hal
 from core.models.api import HealthResponse
 from core.plugins.loader import get_plugin_manager, reset_plugin_manager
 from core.routes import api_router
+from core.services.agents import AgentHub
 from core.services.display_power import DisplayPower
 from core.services.layout_cleanup import retire_demo_tiles
 from core.services.tasks import run_publishers
@@ -45,11 +46,18 @@ async def lifespan(app: FastAPI):
     )
     panel = DisplayPower(settings.data_dir, "" if settings.mock_hal or settings.dev else settings.ddc_edid)
     app.state.panel = panel
+    hub = app.state.agents = AgentHub(settings.data_dir)
+    try:
+        await hub.start("127.0.0.1" if settings.dev else settings.host,
+                        0 if settings.dev else settings.agent_port)
+    except (OSError, ValueError):
+        logger.exception("Agent listener unavailable. Kiosk will remain available.")
     watchdog = asyncio.create_task(panel.watchdog(), name="display-wake")
     publisher = asyncio.create_task(run_publishers(bus), name="homelabos-publishers")
     try:
         yield
     finally:
+        hub.close()
         watchdog.cancel()
         await asyncio.gather(watchdog, return_exceptions=True)
         await asyncio.to_thread(panel.transition, "wake")
