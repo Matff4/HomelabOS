@@ -40,7 +40,7 @@ def test_console_lifecycle(monkeypatch, data_dir, apps_dir):
         assert c.delete("/api/agents/invite").is_success
         assert not c.get("/api/agents").json()["pairing"]
 
-        archive = Path(__file__).parents[1]/"marketplace/releases/pve-1.0.0.tar.gz"
+        archive = Path(__file__).parents[1]/"marketplace/releases/pve-1.1.0.tar.gz"
         install = c.post("/api/plugins/install", json={"url": archive.as_uri()})
         assert install.is_success, install.text
         hub = c.app.state.agents

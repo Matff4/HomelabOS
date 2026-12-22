@@ -180,7 +180,10 @@ async function test(page, base) {
   await page.route('**/api/plugins/pve/status', route => route.fulfill({json:[{
     id:'monitor-1',name:'Rack A',last_seen:1700000000,cpu:.25,memory:.52,
     nodes:[{node:'pve01',status:'online',cpu:.25,mem:16*2**30,maxmem:32*2**30,
-      disk:35*2**30,maxdisk:100*2**30,uptime:432000}],
+      disk:35*2**30,maxdisk:100*2**30,uptime:432000},
+      {node:'pve02',status:'online',cpu:.51,mem:30*2**30,maxmem:48*2**30,
+       disk:15*2**30,maxdisk:110*2**30,uptime:532000},
+      {node:'pve-arm',status:'offline'}],
     storage:[{storage:'vault',shared:true,status:'available',disk:2**40,maxdisk:2**42}],
     guests:[{name:'router',vmid:100,type:'qemu',node:'pve01',status:'running',cpu:.1,
       mem:2**30,maxmem:4*2**30,uptime:21300},
@@ -210,6 +213,33 @@ async function test(page, base) {
   await inv.getByText('Shared').waitFor();
   await close.tap();
   await close.waitFor({state:'hidden'});
+  // Three independent instances, configured using the same UI as the LCD.
+  const before = await (await page.request.get(layoutUrl)).json();
+  assert((await page.request.put(layoutUrl,{data:[]})).ok());
+  await page.reload();
+  await page.waitForSelector('body[data-shell-ready]');
+  await page.locator('#btn-edit').click();
+  const names = ['pve01','pve02','pve-arm'];
+  for(const [index,name] of names.entries()){
+    await page.locator('#btn-add').click();
+    await page.locator('.add-tile[data-id=pve_node]').click();
+    await page.locator('.widget-settings-btn').nth(index).click();
+    await page.locator('#widget-settings-form [name=node]').fill(name);
+    await page.getByRole('button',{name:'Save',exact:true}).click();
+    await page.locator('#widget-settings-form').waitFor({state:'hidden'});
+  }
+  await page.locator('#btn-edit').click();
+  await page.reload();
+  await page.waitForSelector('body[data-shell-ready]');
+  const monitors = page.frameLocator('iframe[title="PVE Node"]');
+  for(const [index,name] of names.entries()){
+    const monitor = monitors.nth(index);
+    await monitor.getByText(name,{exact:true}).waitFor();
+    assert.equal(await monitor.locator('svg').count(),3);
+    await monitor.getByRole('img',{name:['CPU 25%','CPU 51%','CPU —'][index]}).waitFor();
+  }
+  if(process.env.PREVIEW_DIR) await page.screenshot({path:join(process.env.PREVIEW_DIR,'PVE-pinned.png')});
+  assert((await page.request.put(layoutUrl,{data:before})).ok());
   await page.goto(base);
   await page.waitForSelector('body[data-shell-ready]');
   assert.equal(await page.locator('#display-idle').count(),0);
