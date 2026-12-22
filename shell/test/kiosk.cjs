@@ -106,6 +106,33 @@ async function test(page, base) {
     assert(await widget.locator('body').evaluate(el =>
       el.scrollWidth <= innerWidth && el.scrollHeight <= innerHeight));
   }
+  // Inspect the actual canvas pixels and tile boundaries at LCD and desktop sizes.
+  const tile = await page.context().browser().newPage();
+  const points=Array.from({length:60},(_,i)=>({
+    ts:i*15,watts:27+Math.sin(i*.9)*.45+Math.cos(i*.31)*.4,low:26,high:28,samples:1
+  }));
+  await tile.route('**/api/plugins/smart-pdu/history?*', r=>r.fulfill({json:{start:0,end:900,bucket:15,points}}));
+  await tile.route('**/api/plugins/smart-pdu/status',r=>r.fulfill({json:{
+    online:true, reading:{ts:1710000000,watts:27.6,amps:.244,volts:240.8,kwh:5.654,
+      hz:50,battery_v:4.20,pf:.47,relay:'ON'}
+  }}));
+  for (const kind of ['live','history']) {
+    await tile.goto(base+'/apps/smart-pdu/src/'+kind+'.html');
+    for (const [width,height] of [[504,259],[406,162],[500,222],[720,300],...(kind==='live'?[[300,124]]:[])]) {
+      await tile.setViewportSize({width,height});
+      await tile.waitForFunction(()=> {
+        const c = document.querySelector('canvas');
+        return c.width===Math.round(c.clientWidth*devicePixelRatio) &&
+          c.height===Math.round(c.clientHeight*devicePixelRatio) &&
+          c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(x=>x);
+      },null,{timeout:4000});
+      assert(await tile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1 &&
+        document.documentElement.scrollHeight<=innerHeight+1 &&
+        document.querySelector('canvas').clientHeight>=20), kind+' '+width+'x'+height);
+      if(process.env.PREVIEW_DIR) await tile.screenshot({path:join(process.env.PREVIEW_DIR,kind+width+'.png')});
+    }
+  }
+  await tile.close();
   const action = '**/api/plugins/smart-pdu/action/pdu_cycle';
   let cycles = 0;
   await page.route(action + '/prepare', route => route.fulfill({json:{
