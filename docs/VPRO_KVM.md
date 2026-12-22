@@ -2,6 +2,33 @@
 
 **Status — planned.** Web-only plugin. Evaluate MeshCentral first. Neither backend has been verified on the target hardware. This specification covers two MINISFORUM MS-01 SE nodes. The proposed marketplace ID is `vpro-kvm` to satisfy the lowercase manifest rules. The display name and public path retain `vPro-KVM`.
 
+## Backend research and recommendation
+
+Trial **MeshCentral in LAN mode** on the Pi with one Intel AMT-only group per host. Use its native login and console for the first hardware test. Keep management available when both PVE machines are down. No gateway has been installed and neither host has been enrolled.
+
+| Candidate | Evidence | Decision |
+| --- | --- | --- |
+| [MeshCentral](https://docs.meshcentral.com/intelamt/) | The AMT-only group and Add Local workflow can reach pre-provisioned LAN devices without installing a Mesh Agent. [The server implements local AMT enrollment](https://github.com/Ylianst/MeshCentral/blob/master/meshuser.js). | First choice for a trial. Verify that console-only users can be denied power, provisioning and unrelated functions. |
+| [Device Management Toolkit Console](https://github.com/device-management-toolkit/console#readme) | Direct AMT connectivity with a Go service and web UI. The upstream README labels its downloadable tags alpha and advises against production use. | Lab reference. Recheck release status before adopting it. |
+| Dedicated Go service with [DMT React KVM controls](https://github.com/device-management-toolkit/ui-toolkit-react) | A purpose-built two-node view. The React controls cover presentation. We would own AMT session integration, authorization, audit, upgrades and recovery. | Fallback if a measured constraint justifies the maintenance cost. First prove an end-to-end video and input session with a maintained redirection implementation. |
+| [Management Presence Server](https://github.com/device-management-toolkit/mps) with CIRA | Device-initiated tunnels for remote networks. | Defer while the Pi can directly reach both controllers. |
+
+### Setup checklist for each MS-01 SE
+
+1. Identify the **I226-LM** jack. [MINISFORUM's SE specification](https://global.minisforum.com/products/minisforum-ms-01-se-workstation) assigns vPro to the LM. The I226-V is the other jack. No verified physical left/right mapping is assumed. From the host shell, use `lspci -D | grep -i I226`, then `ls /sys/bus/pci/devices/<full-LM-PCI-address>/net`. If supported, `ethtool -p <interface> 10` blinks the identification LED. Otherwise match the permanent MAC to the switch port. Avoid disconnecting a live cluster link.
+2. Check the firmware for AMT provisioning, network access, KVM and redirection listener support. Record the control mode and consent policy. [Intel's KVM guide](https://software.intel.com/sites/manageability/AMT_Implementation_and_Reference_Guide/WordDocuments/enablingkvm.htm) describes the redirection transport. Enabling ME alone does not demonstrate KVM.
+3. Give each controller a stable reachable management identity. Verify its TLS certificate or approved pin separately. [Intel's port list](https://software.intel.com/sites/manageability/AMT_Implementation_and_Reference_Guide/WordDocuments/manageabilityports.htm) identifies TCP 16993 for HTTPS management and 16995 for TLS redirection. Restrict the gateway's AMT connections to these two targets. Avoid plaintext fallback and direct browser access to AMT. The Pi's development VNC ports serve a different purpose.
+4. Verify [user consent](https://software.intel.com/sites/manageability/AMT_Implementation_and_Reference_Guide/WordDocuments/userconsent1.htm) with a person present. Test first with a monitor, then in the installed headless configuration. If only the first test works, isolate display detection before changing the backend. Record which stages have usable video and input.
+
+### Pilot deployment
+
+- Run an isolated, version-pinned service under a dedicated account on the Pi, outside the FastAPI worker. Confirm arm64 dependency availability before enabling it. An independent management box is the fallback if the Pi cannot sustain both streams.
+- Reserve a dedicated HTTPS origin for the console. Start with the requested path as an entry redirect to the console origin, using a fixed destination and no credentials in the redirect. This avoids rewriting backend cookies, asset paths and WebSocket URLs. Use the same path throughout only if tested with a supported upstream prefix configuration. Keep a locally resolvable name and trust chain usable during cluster outages.
+- A separately installed administrator-managed gateway should own TLS, service lifecycle and a fixed upstream. The plugin may expose health and installation state. It must never accept a user-supplied proxy destination, write privileged proxy configuration or launch arbitrary services. Block direct backend access. Disable the route and close active sockets on removal. Test this before release.
+- Use supported interfaces. Avoid copying login cookies, automating web forms or depending on undocumented internal WebSocket messages. Start with the native console after sign-in. A bespoke two-host page can follow if the selected backend supports it.
+- Treat certificate identity checks on both management and redirection, session termination, MFA, host isolation and restricted operator privileges as acceptance gates. Verify on the selected release.
+- Compare idle, one-console and two-console measurements under the same workload. Include process RSS, CPU, first-frame delay, input delay, reconnects, PDU sampling gaps and fan faults. Reject any design that disrupts the kiosk or depends on a target VM during recovery.
+
 ## Operator experience
 
 Open **`https://<homelabos-ip>/plugins/vPro-KVM/`** from a management workstation. Sign in, choose either physical node, and use its keyboard, video and mouse from the browser. The console must work during POST, in UEFI setup, in the bootloader and after an OS failure. Both consoles must be usable simultaneously in separate tabs. A reachable PVE API is never a prerequisite.
@@ -32,7 +59,7 @@ Management browser
     │ HTTPS / WSS
     ▼
 HomelabOS HTTPS entry point on the Pi
-    │ authenticated console session
+    │ fixed redirect to isolated console origin, then login over HTTPS / WSS
     ▼
 Isolated KVM service on independent infrastructure
     ├── Intel AMT on node A
