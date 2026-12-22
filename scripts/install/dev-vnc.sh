@@ -86,7 +86,8 @@ Environment=XDG_RUNTIME_DIR=/run/user/${SERVICE_UID}
 # Wait for Cage to create the Wayland socket
 ExecStartPre=/bin/bash -c 'for i in \$(seq 1 120); do for s in "\$XDG_RUNTIME_DIR"/wayland-*; do [[ -S "\$s" ]] && exit 0; done; sleep 1; done; echo "Wayland socket not found"; exit 1'
 ExecStart=/usr/bin/wayvnc -f ${WAYVNC_CONFIG}
-Restart=on-failure
+# wayvnc also exits successfully when Cage loses the HDMI output.
+Restart=always
 RestartSec=5
 
 [Install]
