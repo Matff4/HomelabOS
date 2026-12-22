@@ -22,6 +22,14 @@ sha256sum "$port/edid"
 
 Set `HOMELABOS_DDC_EDID` in `/opt/homelabos/.env` to the verified display's 64-character lowercase hash. Restart HomelabOS and the kiosk. Leave the value empty for software blanking only. The installer preserves it on updates. Core follows the DRM link only for a unique matching HDMI panel. Missing devices, failed checks and development mode use software blanking.
 
+## Fixed LCDs that disconnect on wake
+
+If waking the panel briefly drops the last HDMI output and restarts Chromium, set `HOMELABOS_DDC_KEEP_CONNECTED=1` alongside the verified EDID in `.env` and restart `homelabos-kiosk`. The installer preserves this option. Leave it off for hot-swappable monitors.
+
+At kiosk startup a root-owned helper sets the matching DRM connector to `on-digital` only if exactly one connected panel matches. The LCD still enters DDC standby. Keeping the Wayland output alive preserves the open pane and temporary widget selections in memory. An actual kiosk restart still starts a fresh session.
+
+Stopping the kiosk restores automatic detection. To disable the workaround, set the option to `0` and restart the kiosk. No boot parameters change.
+
 ## Recovery
 
 Only the local kiosk can request DDC transitions. It renews sleep every 15 seconds. Core attempts to wake after 60 seconds without renewal, on shutdown, or when it finds a pending wake after a crash. A failed wake is retried in the background. Check `journalctl -u homelabos` for DDC activity.

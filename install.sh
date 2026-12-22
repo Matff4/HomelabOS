@@ -227,6 +227,10 @@ fi
 # ── Environment + systemd (API) — before slow npm step ────────────────────────
 echo "==> [4/7] homelabos.service..."
 ENV_FILE="$INSTALL_DIR/.env"
+KEEP_CONNECTED=0
+if grep -qx 'HOMELABOS_DDC_KEEP_CONNECTED=1' "$ENV_FILE" 2>/dev/null; then
+  KEEP_CONNECTED=1
+fi
 DDC_EDID="$(sed -nE 's/^HOMELABOS_DDC_EDID=([a-f0-9]{64})$/\1/p' "$ENV_FILE" 2>/dev/null | head -1 || true)"
 PREV_QUIET_BOOT=0
 PREV_DEV_VNC=0
@@ -249,6 +253,7 @@ HOMELABOS_DEV=0
 HOMELABOS_HOST=0.0.0.0
 HOMELABOS_PORT=8000
 HOMELABOS_DDC_EDID=$DDC_EDID
+HOMELABOS_DDC_KEEP_CONNECTED=$KEEP_CONNECTED
 HOMELABOS_INSTALL_DIR=$INSTALL_DIR
 HOMELABOS_QUIET_BOOT=$QUIET_BOOT_VALUE
 HOMELABOS_DEV_VNC=$DEV_VNC_VALUE
@@ -326,6 +331,9 @@ if [[ "$SKIP_KIOSK" -eq 0 ]]; then
     "$INSTALL_DIR/scripts/install/kiosk-launch.sh" \
     "$INSTALL_DIR/scripts/kiosk-launch.sh"
 
+  # The privileged hooks must never execute from the service-owned checkout.
+  install -D -o root -g root -m 644 "$INSTALL_DIR/scripts/install/kiosk_hdmi.py" /usr/local/lib/homelabos/kiosk_hdmi.py
+
   loginctl enable-linger "$SERVICE_USER" 2>/dev/null || true
 
   # Boot to tty1 kiosk, not desktop login manager
@@ -356,6 +364,8 @@ TTYPath=/dev/tty1
 TTYReset=yes
 TTYVHangup=yes
 TTYVTDisallocate=yes
+ExecStartPre=-+/usr/bin/python3 -IS /usr/local/lib/homelabos/kiosk_hdmi.py hold "$ENV_FILE"
+ExecStopPost=-+/usr/bin/python3 -IS /usr/local/lib/homelabos/kiosk_hdmi.py release "$ENV_FILE"
 ExecStart=/usr/bin/cage -- $INSTALL_DIR/scripts/kiosk-launch.sh
 Restart=on-failure
 RestartSec=5
