@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>vPro KVM · HomelabOS</title>
+<link rel="stylesheet" href="xterm.css">
 <style>
 :root{color-scheme:dark;--line:#343744;--muted:#a9afc2;--accent:#ffb481;--surface:#1c1e29;font:14px system-ui,sans-serif;background:#101118;color:#eff0fa}
 *{box-sizing:border-box}
@@ -66,6 +67,13 @@ small{color:var(--muted);font-weight:400}
 #secret{display:block;overflow-wrap:anywhere;user-select:all;color:var(--accent)}
 #admin{width:min(430px,94vw)}
 @media(max-width:1250px){nav{width:100%;flex-wrap:nowrap;overflow-x:auto}nav button{white-space:nowrap}}
+#serial{height:100%;width:100%;padding:10px;overflow:hidden}
+#serial .xterm{height:100%}
+#library{border-bottom:1px solid var(--line);padding-bottom:16px}
+#saved{max-width:100%;width:100%}
+#transfer{color:var(--accent);display:block;margin:10px 0}
+#mode{max-width:120px}
+@media(max-width:550px){.brand{display:none}#signin .brand{display:block}#mode{max-width:95px}}
 </style>
 <script defer src="common-0.0.1.js"></script>
 <script defer src="amt-0.2.0.js"></script>
@@ -76,6 +84,8 @@ small{color:var(--muted);font-weight:400}
 <script defer src="amt-desktop-0.0.2.js"></script>
 <script defer src="amt-redir-ws-0.1.0.js"></script>
 <script defer src="amt-ider-ws-0.0.1.js"></script>
+<script defer src="xterm.js"></script>
+<script defer src="xterm-addon-fit.js"></script>
 <script defer src="console.js"></script>
 </head>
 <body class="locked">
@@ -109,9 +119,23 @@ small{color:var(--muted);font-weight:400}
 <label>Authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{6}"></label>
 <div class="actions"><button type="button" class="cancel">Cancel</button><button class="primary">Verify</button></div>
 </form>
+<form id="changePassword" method="dialog" hidden>
+<h2>Change console password</h2>
+<p>This changes your own console login and signs you out on all devices. AMT controller passwords stay unchanged.</p>
+<label>Current password<input name="current" type="password" autocomplete="current-password" maxlength="256" required></label>
+<label>New password · 14 characters minimum<input name="new" type="password" autocomplete="new-password" minlength="14" maxlength="256" required></label>
+<label>Repeat new password<input name="confirm" type="password" autocomplete="new-password" required></label>
+<div class="actions"><button type="button" class="cancel">Cancel</button><button class="primary">Change password</button></div>
+</form>
 <form id="iso" method="dialog" hidden>
 <h2 id="isoTarget">Virtual media</h2>
-<label>Local ISO image · under 2 GiB<input type="file" id="image" required accept=".iso"></label>
+<div id="library" hidden>
+<label>Shared recovery library<select id="saved"></select></label>
+<div class="actions"><small id="capacity"></small><button type="button" class="danger" id="removeIso" disabled>Delete</button></div>
+</div>
+<label>Local ISO image · under 2 GiB<input type="file" id="image" accept=".iso"></label>
+<button type="button" id="upload" hidden>Save to Pi</button>
+<output id="transfer"></output>
 <p>Keep this tab open. The disc becomes available on the next boot. Sign-out or session expiry disconnects it. Sessions last 30 minutes from sign-in.</p>
 <div class="actions"><button type="button" class="cancel">Cancel</button><button class="primary">Attach ISO</button></div>
 </form>
@@ -120,6 +144,7 @@ small{color:var(--muted);font-weight:400}
 <header>
 <div class="brand">Homelab<b>OS</b><span>vPro KVM</span></div>
 <select id="host" aria-label="Managed host" disabled><option>No host</option></select>
+<select id="mode" aria-label="Console mode"><option value="video">Video</option><option value="serial">Serial</option></select>
 <button id="connect" class="primary" disabled>Connect</button>
 <nav aria-label="Console tools">
 <button id="input" disabled aria-pressed="false">View only</button>
@@ -130,6 +155,7 @@ small{color:var(--muted);font-weight:400}
 <button id="power" disabled><svg viewBox="0 0 24 24"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>Power</button>
 <button id="media" disabled>ISO</button>
 <button id="manage">Add host</button>
+<button id="password">Password</button>
 <button id="logout">Sign out</button>
 </nav>
 </header>
@@ -140,6 +166,7 @@ small{color:var(--muted);font-weight:400}
 <p id="detail">Checking your session…</p>
 <div class="actions"><button class="primary" id="start" hidden>Connect</button></div>
 </section>
+<div id="serial" hidden aria-label="Serial over LAN"></div>
 <canvas id="screen" class="fit" tabindex="0" aria-label="Intel AMT remote display" hidden></canvas>
 </main>
 <section id="keys" aria-label="On-screen keyboard" hidden></section>

@@ -29,6 +29,7 @@ function metadata() {
     $('connect').disabled = !secure(n);
     $('connect').textContent = desk ? 'Disconnect' : 'Connect';
     $('media').disabled = !secure(n);
+    $('mode').disabled = !!desk;
     host.disabled = !!desk || !!media || !nodes.length;
 }
 function ready(message) {
@@ -38,6 +39,7 @@ function ready(message) {
     $('note').textContent = n ? 'Last reported state' : '';
     if (!n) return empty('No AMT hosts', 'Use Add host to enroll your first Intel AMT device.', 'Refresh', refresh);
     if (!secure(n)) return empty(n.name, 'TLS must be enabled for this controller.', 'Refresh', refresh);
+    if ($('mode').value === 'serial') return empty(n.name, message || 'Serial over LAN starts in view-only mode. Firmware or Linux must send text to the AMT serial port.', 'Connect serial', connect);
     empty(n.name, message || ([6,8].includes(n.pwr) ? 'Last reported off. Use Power to start this host. Connecting alone will not power it on.' : 'Open the Intel AMT console in view-only mode. Enable input when you’re ready.'), 'Connect to console', connect);
 }
 let authorized = false, media = null, generation = 0;
@@ -76,6 +78,7 @@ async function refresh(initial = false) {
             return;
         }
         document.body.classList.remove('locked');
+        $('library').hidden = $('upload').hidden = !data.library;
         list([data.hosts]);
 
     } catch {
@@ -114,6 +117,10 @@ function openAdmin(id) {
     if (!admin.open) admin.showModal();
 }
 admin.onclose = () => {
+    if (transfer) { const xhr = transfer; transfer = null; xhr.abort(); }
+    busy(false);
+    $('transfer').textContent = '';
+    $('saved').replaceChildren();
     $('secret').textContent = '';
     for (const f of admin.querySelectorAll('form')) f.reset();
     if (!$('enroll').hidden && authorized && document.body.classList.contains('locked')) logout();
@@ -155,6 +162,85 @@ $('addhost').onsubmit = async e => {
     } catch { $('adminError').textContent = 'Check the management address, group and your permissions.'; }
     finally { e.submitter.disabled = false; }
 };
+$('password').onclick = () => openAdmin('changePassword');
+$('changePassword').onsubmit = async e => {
+    e.preventDefault();
+    const fields = new FormData(e.target);
+    if (fields.get('new') !== fields.get('confirm') || fields.get('new') === fields.get('current')) {
+        $('adminError').textContent = 'Use a different password and make sure both copies match.';
+        return;
+    }
+    fields.delete('confirm');
+    e.submitter.disabled = true;
+    try {
+        await api('password',fields);
+        lock();
+        $('error').textContent = 'Password changed. Sign in with your new password.';
+    } catch {
+        $('adminError').textContent = 'Could not change password. Check the current password and password requirements.';
+    } finally { e.submitter.disabled = false; e.target.reset(); }
+};
+
+let transfer;
+function busy(active) {
+    for (const b of $('iso').querySelectorAll('input,select,button:not(.cancel)')) b.disabled = active;
+    $('removeIso').disabled = active || !$('saved').value;
+}
+async function library(preselect='') {
+    const data = await api('iso-list');
+    const choices = data.images.map(f => new Option(f.name + ' · ' + Math.ceil(f.size/1048576) + ' MiB', f.name));
+    $('saved').replaceChildren(new Option('Choose a saved image',''),...choices);
+    $('saved').value = preselect;
+    $('removeIso').disabled = !$('saved').value;
+    $('capacity').textContent = (data.used/2**30).toFixed(2) + ' / ' + data.limit/2**30 + ' GiB';
+}
+function transferImage(action,name,body=null) {
+    const session = generation;
+    $('adminError').textContent = '';
+    busy(true);
+    return new Promise((resolve,reject) => {
+        const xhr = transfer = new XMLHttpRequest();
+        xhr.open('POST','iso-'+action);
+        xhr.setRequestHeader('X-ISO-Name',name);
+        xhr.responseType = 'blob';
+        const label = {save:'Uploading',read:'Loading',delete:'Deleting'}[action];
+        $('transfer').textContent = label + '…';
+        (body ? xhr.upload : xhr).onprogress = e => {
+            if (e.lengthComputable) $('transfer').textContent = label + ' · ' + Math.floor(e.loaded/e.total*100) + '%';
+        };
+        xhr.onloadend = () => {
+            if (transfer !== xhr || session !== generation) return reject(new Error('Cancelled'));
+            transfer = null;
+            busy(false);
+            $('transfer').textContent = '';
+            if (xhr.status === 401) lock();
+            if (xhr.status >= 200 && xhr.status < 300) return resolve(xhr.response);
+            reject(new Error(({409:'Name already exists or another upload is active.',415:'Expected an ISO 9660 image.',507:'Insufficient space in the library.'})[xhr.status] || 'Image transfer failed.'));
+        };
+        xhr.send(body);
+    });
+}
+$('image').onchange = () => { $('saved').value = ''; $('removeIso').disabled = true; };
+$('saved').onchange = () => { $('image').value = ''; $('removeIso').disabled = !$('saved').value; };
+$('upload').onclick = async () => {
+    const f = $('image').files[0];
+    if (!f || !/^[a-z0-9][a-z0-9._ +()-]{0,117}\.iso$/i.test(f.name) || f.size >= 2**31 || f.size%2048) {
+        $('adminError').textContent = 'Choose a local ISO under 2 GiB with a short, plain filename.';
+        return;
+    }
+    try {
+        await transferImage('save',f.name,f);
+        $('image').value = '';
+        await library(f.name);
+        $('transfer').textContent = 'Saved on Pi. Select Attach ISO to use it.';
+    } catch (err) { $('adminError').textContent = err.message; }
+};
+$('removeIso').onclick = async () => {
+    const name = $('saved').value;
+    if (!name || !confirm('Delete '+name+' from the shared recovery library?')) return;
+    try { await transferImage('delete',name); await library(); }
+    catch (err) { $('adminError').textContent = err.message; }
+};
 function unmount() {
     const old = media;
     media = null;
@@ -170,10 +256,19 @@ $('media').onclick = () => {
     if (media) return menu('Detach ISO from ' + selected().name + '?','Wait for the host to finish reading the disc.',[['Detach',unmount]]);
     $('isoTarget').textContent = 'Attach ISO · ' + selected().name;
     openAdmin('iso');
+    if (!$('library').hidden) library().catch(() => { $('adminError').textContent = 'Could not load shared library.'; });
 };
-$('iso').onsubmit = e => {
+$('iso').onsubmit = async e => {
     e.preventDefault();
-    const file = $('image').files[0];
+    const target = host.value, name = $('saved').value;
+    let file = $('image').files[0];
+    if (name) {
+        try {
+            const blob = await transferImage('read',name);
+            if (!admin.open || target !== host.value || !secure(selected())) return;
+            file = new File([blob],name);
+        } catch (err) { $('adminError').textContent = err.message; return; }
+    }
     if (!file || !/\.iso$/i.test(file.name) || !file.size || file.size >= 2**31 || file.size%2048) {
         $('adminError').textContent = 'Choose a sector-aligned ISO smaller than 2 GiB.';
         return;
@@ -231,7 +326,39 @@ window.addEventListener('focus', () => { if (!admin.open) refresh(); });
 window.addEventListener('pagehide', lock);
 window.addEventListener('pageshow', event => { if (event.persisted) refresh(true); });
 
+let terminal, resize, serialHint;
+function serialModule() {
+    terminal = new Terminal({disableStdin:true,scrollback:3000,fontSize:15,theme:{background:'#000000',foreground:'#e4e6f4'}});
+    const fit = new FitAddon.FitAddon();
+    terminal.loadAddon(fit);
+    terminal.onData(text => {
+        if (!live || !capture || !terminal || desk?.protocol !== 1) return;
+        const bytes = new TextEncoder().encode(text);
+        // Keep writes small for the AMT serial buffer.
+        for (let i=0;i<bytes.length;i+=128) desk.send(String.fromCharCode(...bytes.subarray(i,i+128)));
+    });
+    terminal.open($('serial'));
+    resize = new ResizeObserver(() => { if (terminal && !$('serial').hidden) fit.fit(); });
+    resize.observe($('serial'));
+    return {
+        protocol:1,
+        xxStateChange() {},
+        ProcessBinaryData(bytes) {
+            if (!bytes.length || !terminal) return;
+            clearTimeout(serialHint);
+            $('resolution').textContent = 'Receiving serial data';
+            terminal.write(new Uint8Array(bytes));
+        }
+    };
+}
+$('mode').onchange = () => ready();
 function stop(message) {
+    clearTimeout(serialHint);
+    resize?.disconnect();
+    terminal?.dispose();
+    terminal = resize = null;
+    $('serial').hidden = true;
+    $('serial').replaceChildren();
     clearInterval(timer);
     input(false);
     const old = desk;
@@ -254,12 +381,13 @@ function connect() {
     const n = selected();
     if (desk || !secure(n)) return;
     try {
-        const video = CreateAmtRemoteDesktop('screen');
+        const serial = $('mode').value === 'serial';
+        const video = serial ? serialModule() : CreateAmtRemoteDesktop('screen');
         const relay = desk = CreateAmtRedirect(video, null);
         started = Date.now();
         metadata();
         status('Connecting','wait');
-        empty(n.name,'Opening the encrypted Intel AMT video relay…','Cancel', () => stop());
+        empty(n.name,serial ? 'Opening Intel AMT Serial over LAN…' : 'Opening the encrypted Intel AMT video relay…','Cancel', () => stop());
         timer = setInterval(() => {
             const seconds = Math.floor((Date.now() - started)/1000);
             $('note').textContent = (live ? 'Session ' : 'Waiting for AMT · ') + Math.floor(seconds/60) + 'm ' + seconds%60 + 's';
@@ -276,6 +404,15 @@ function connect() {
             if (state !== 3) return;
             live = true;
             $('empty').hidden = true;
+            if (serial) {
+                $('serial').hidden = false;
+                $('input').disabled = false;
+                status('Serial connected','live');
+                serialHint = setTimeout(() => {
+                    $('resolution').textContent = 'No data yet. Check host serial redirection or enable input and press Enter.';
+                },6000);
+                return;
+            }
             screen.hidden = false;
             $('scale').disabled = $('input').disabled = false;
             status('Connected','live');
@@ -342,10 +479,13 @@ function input(enabled) {
     capture = live && enabled;
     $('input').ariaPressed = String(capture);
     $('input').textContent = capture ? 'Input on' : 'View only';
-    $('keyboard').disabled = $('shortcut').disabled = !capture;
+    $('keyboard').disabled = $('shortcut').disabled = !capture || !!terminal;
     $('keys').hidden = true;
     $('keyboard').ariaPressed = 'false';
-    if (capture) screen.focus();
+    if (terminal) {
+        terminal.options.disableStdin = !capture;
+        if (capture) terminal.focus();
+    } else if (capture) screen.focus();
 }
 $('input').onclick = () => input(!capture);
 $('keyboard').onclick = () => {

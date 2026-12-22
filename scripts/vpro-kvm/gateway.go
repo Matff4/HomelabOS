@@ -97,19 +97,23 @@ func gateway(host string, network netip.Prefix, backend http.Handler) http.Handl
 			return
 		}
 		switch strings.TrimPrefix(r.URL.Path, entry) {
-		case "common-0.0.1.js", "amt-0.2.0.js", "zlib.js", "zlib-inflate.js", "zlib-adler32.js", "zlib-crc32.js", "amt-desktop-0.0.2.js", "amt-redir-ws-0.1.0.js", "amt-ider-ws-0.0.1.js":
+		case "common-0.0.1.js", "amt-0.2.0.js", "zlib.js", "zlib-inflate.js", "zlib-adler32.js", "zlib-crc32.js", "amt-desktop-0.0.2.js", "amt-redir-ws-0.1.0.js", "amt-ider-ws-0.0.1.js", "xterm.js", "xterm-addon-fit.js", "xterm.css":
 			name := strings.TrimPrefix(r.URL.Path, entry)
-			response, err := clients.Get("http://127.0.0.1:4430/scripts/" + name)
+			folder, kind := "scripts/", "javascript"
+			if name == "xterm.css" {
+				folder, kind = "styles/", "css"
+			}
+			response, err := clients.Get("http://127.0.0.1:4430/" + folder + name)
 			if err != nil {
 				w.WriteHeader(503)
 				return
 			}
 			defer response.Body.Close()
-			if response.StatusCode != 200 || !strings.Contains(response.Header.Get("Content-Type"), "javascript") {
+			if response.StatusCode != 200 || !strings.Contains(response.Header.Get("Content-Type"), kind) {
 				w.WriteHeader(503)
 				return
 			}
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			w.Header().Set("Content-Type", "text/"+kind+"; charset=utf-8")
 			io.Copy(w, response.Body)
 		default:
 			http.NotFound(w, r)
@@ -140,7 +144,7 @@ func main() {
 	}()
 	server := &http.Server{
 		Addr:        net.JoinHostPort(addr.String(), "443"),
-		Handler:     gateway(host, network, &consoleAPI{address: "127.0.0.1:4430", network: network}),
+		Handler:     gateway(host, network, &consoleAPI{library: "/var/lib/hos-kvm", address: "127.0.0.1:4430", network: network}),
 		TLSConfig:   &tls.Config{MinVersion: tls.VersionTLS12},
 		ReadTimeout: 20 * time.Second, ReadHeaderTimeout: 8 * time.Second, IdleTimeout: 75 * time.Second,
 	}

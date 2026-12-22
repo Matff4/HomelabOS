@@ -162,6 +162,16 @@ func TestDisposableLogin(t *testing.T) {
 	if w := post("hosts", nil); !strings.Contains(w.Body.String(), "fixture-node") {
 		t.Fatal("host list", w.Code)
 	}
+	next := pass + "Changed1!"
+	if w := post("password", url.Values{"current": {pass}, "new": {next}}); w.Code != 204 {
+		t.Fatal("change password", w.Code)
+	}
+	if post("hosts", nil).Code != 401 {
+		t.Fatal("old session remained valid")
+	}
+	if w := post("login", url.Values{"username": {"fixture"}, "password": {next}, "token": {otp()}}); w.Code != 204 {
+		t.Fatal("new password login", w.Code)
+	}
 	post("logout", nil)
 }
 

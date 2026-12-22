@@ -29,6 +29,8 @@ type consoleAPI struct {
 	address  string
 	network  netip.Prefix
 	sessions sync.Map
+	library  string
+	upload   sync.Mutex
 }
 type session struct {
 	ctx      context.Context
@@ -39,6 +41,8 @@ type session struct {
 	mu       sync.Mutex
 	allowed  map[string]bool
 	enrolled bool
+	username string
+	admin    bool
 	secret   string
 }
 type device struct {
@@ -58,9 +62,13 @@ type group struct {
 }
 type reply struct {
 	Action   string
+	Type     string
+	Tag      string
+	Msgid    int
 	Userinfo *struct {
 		Name      string
 		OTPSecret int
+		SiteAdmin int64
 	}
 	Nodes   map[string][]device
 	Meshes  []group
@@ -106,10 +114,13 @@ func (s *session) read() {
 		if s.ws.ReadJSON(&m) != nil {
 			return
 		}
+		if m.Action == "msg" && m.Type == "notify" && m.Tag == "ServerNotify" && m.Msgid >= 17 && m.Msgid <= 21 {
+			m.Action = "changepassword"
+		}
 		switch m.Action {
 		case "close":
 			return
-		case "userinfo", "nodes", "meshes", "otpauth-request", "otpauth-setup", "addamtdevice", "changeDeviceMesh", "createmesh":
+		case "changepassword", "userinfo", "nodes", "meshes", "otpauth-request", "otpauth-setup", "addamtdevice", "changeDeviceMesh", "createmesh":
 			select {
 			case s.replies <- m:
 			case <-s.ctx.Done():
@@ -197,6 +208,8 @@ func (a *consoleAPI) login(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(401)
 		return
 	}
+	s.username = m.Userinfo.Name
+	s.admin = m.Userinfo.SiteAdmin == 4294967295
 	s.enrolled = m.Userinfo.OTPSecret == 1
 	var buf [32]byte
 	if _, err := rand.Read(buf[:]); err != nil {
@@ -238,6 +251,21 @@ func (a *consoleAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method != "POST" || r.URL.RawQuery != "" || r.Header.Get("Upgrade") != "" {
 		http.NotFound(w, r)
+		return
+	}
+	if strings.HasPrefix(path, "iso-") {
+		if s == nil {
+			w.WriteHeader(401)
+			return
+		}
+		s.mu.Lock()
+		ok := s.enrolled && s.admin
+		s.mu.Unlock()
+		if !ok {
+			w.WriteHeader(403)
+			return
+		}
+		a.iso(w, r, s, path)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
@@ -300,6 +328,12 @@ func (a *consoleAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		cmd = object{"action": "addamtdevice", "meshid": get("group"), "devicename": get("name"), "hostname": ip.String(), "amtusername": "admin", "amtpassword": get("password"), "amttls": 1, "responseid": "add"}
+	case "password":
+		if get("current") == "" || len(get("current")) > 256 || len([]rune(get("new"))) < 14 || len(get("new")) > 256 || get("current") == get("new") {
+			w.WriteHeader(400)
+			return
+		}
+		cmd = object{"action": "changepassword", "oldpass": get("current"), "newpass": get("new")}
 	case "power":
 		op := map[string]int{"302": 302, "308": 308, "310": 310}[get("op")]
 		if op == 0 || !s.allowed[get("id")] {
@@ -329,6 +363,20 @@ func (a *consoleAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch path {
+	case "password":
+		if m.Msgid != 20 {
+			w.WriteHeader(400)
+			return
+		}
+		a.sessions.Range(func(_, v any) bool {
+			other := v.(*session)
+			if other.username == s.username {
+				other.cancel()
+			}
+			return true
+		})
+		setSession(w, "", -1)
+		w.WriteHeader(204)
 	case "hosts":
 		s.allowed = make(map[string]bool)
 		list := []device{}
@@ -340,7 +388,7 @@ func (a *consoleAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		out.Encode(object{"hosts": list})
+		out.Encode(object{"hosts": list, "library": s.admin})
 	case "groups":
 		groups := []group{}
 		for _, g := range m.Meshes {

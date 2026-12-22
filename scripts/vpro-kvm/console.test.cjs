@@ -12,8 +12,13 @@ const path = require('node:path');
         await p.route('**/*', route => {
             const url = new URL(route.request().url());
             const name = path.basename(url.pathname);
+            if (name === 'iso-save') {
+                assert.equal(route.request().headers()['x-iso-name'],'test.iso');
+                return route.fulfill({status:204});
+            }
+            if (name === 'iso-read') return route.fulfill({body:Buffer.alloc(40960),contentType:'application/octet-stream'});
             const file = url.pathname.endsWith('/') ? path.join(__dirname,'index.html') :
-                name === 'console.js' ? path.join(__dirname,name) : path.join(process.env.MESH_PUBLIC,'scripts',name);
+                name === 'console.js' ? path.join(__dirname,name) : path.join(process.env.MESH_PUBLIC,name.endsWith('.css')?'styles':'scripts',name);
             return route.fulfill({path:file,headers:{'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' wss://console.test"}});
         });
         await p.addInitScript(() => {
@@ -27,7 +32,8 @@ const path = require('node:path');
                 if (path === 'hosts' && !window.enrolled) return Response.json({enroll:true});
                 if (path === 'authenticator') return Response.json({secret:'TEST-KEY'});
                 if (path === 'verify') { window.enrolled = true; return new Response(null,{status:204}); }
-                if (path === 'hosts') return Response.json({hosts:[
+                if (path === 'iso-list') return Response.json({images:[{name:'test.iso',size:40960}],used:40960,limit:8*2**30});
+                if (path === 'hosts') return Response.json({library:true,hosts:[
                     {_id:'node//a',name:'PVE-01',pwr:6,intelamt:{tls:1}},
                     {_id:'node//b',name:'PVE-02',pwr:1,intelamt:{tls:0}}
                 ]});
@@ -111,12 +117,40 @@ const path = require('node:path');
         assert(await p.isHidden('#keys'));
         await p.click('#media');
         await p.setInputFiles('#image',{name:'test.iso',mimeType:'application/octet-stream',buffer:Buffer.alloc(2048)});
+        await p.click('#upload');
+        await p.getByText('Saved on Pi.',{exact:false}).waitFor();
+        assert.equal(await p.inputValue('#saved'),'test.iso');
         await p.click('#iso .primary');
-        await p.waitForFunction(() => relay.opened);
+        await p.waitForFunction(() => relay.opened && relay.readyState === 1);
         await p.evaluate(() => relay.receive([0x14,0,0,0,4,0,0,0,0]));
         await p.getByText('Detach ISO',{exact:true}).waitFor();
         await p.click('#media');
         await p.getByText('Detach',{exact:true}).click();
+        await p.selectOption('#mode','serial');
+        await p.click('#connect');
+        await p.waitForFunction(() => relay.opened && relay.readyState === 1);
+        assert.equal(await p.evaluate(() => framesSent.at(-1)[4]),83);
+        await p.evaluate(() => {
+            relay.receive([0x21,...Array(22).fill(0)]);
+            relay.receive([0x2a,0,0,0,0,0,0,0,5,0,108,111,103,105,110]);
+        });
+        await p.waitForSelector('#serial .xterm');
+        assert.equal(await p.textContent('#status'),'Serial connected');
+        const beforeKey = await p.evaluate(() => framesSent.length);
+        await p.click('#serial');
+        await p.keyboard.press('Enter');
+        assert.equal(await p.evaluate(() => framesSent.length),beforeKey);
+        await p.click('#input');
+        await p.keyboard.press('Enter');
+        assert.equal(await p.evaluate(() => framesSent.at(-1)[0]),0x28);
+        await p.click('#connect');
+        await p.click('#password');
+        await p.fill('#changePassword [name=current]','sample');
+        await p.fill('#changePassword [name=new]','test-new-password');
+        await p.fill('#changePassword [name=confirm]','test-new-different');
+        await p.click('#changePassword .primary');
+        await p.waitForSelector('#adminError:not(:empty)');
+        await p.click('#changePassword .cancel');
         await p.click('#logout');
         await p.waitForSelector('#signin');
         assert(await p.isDisabled('#power'));

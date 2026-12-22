@@ -81,6 +81,31 @@ The host selector lists authorized Intel AMT devices. Choose a TLS-enabled devic
 - Soft-off can leave AMT reachable while inventory queries take time. The console refreshes the authorized MeshCentral device list every 20 seconds, shows last reported state and starts KVM independently of inventory. It cancels pending connections after two minutes. This does not speed up the native inventory tree.
 - For a headless black screen, check for BIOS display emulation. Otherwise install a permanent 1080p HDMI EDID emulator on the integrated output before a planned boot. Verify the firmware screen, boot menu and running console on each host before production. See [Intel headless KVM guidance](https://www.intel.com/content/www/us/en/support/articles/000102051.html).
 
-The gateway sends login fields to MeshCentral on loopback and checks the authenticated control socket. Only a random, secure, HTTP-only session identifier reaches the browser. The gateway keeps the private cookies and control socket in memory. Public routes are limited to console assets, specific commands and authorized redirection. The native interface and arbitrary control commands are unavailable. This pilot supports authenticator apps. Password resets, recovery and advanced account management still require backend administration. MeshCentral owns host authorization, transport and credentials. Leave plaintext ports blocked and retest after upgrades.
+The gateway sends login fields to MeshCentral on loopback and checks the authenticated control socket. Only a random, secure, HTTP-only session identifier reaches the browser. The gateway keeps the private cookies and control socket in memory. Public routes are limited to console assets, specific commands and authorized redirection. The native interface and arbitrary control commands are unavailable. This pilot supports authenticator apps. Forgotten password recovery and advanced account management still require backend administration. MeshCentral owns host authorization, transport and credentials. Leave plaintext ports blocked and retest after upgrades.
 
 From `scripts/vpro-kvm`, run `go test ./...`. With Playwright installed, set `MESH_PUBLIC` to the absolute path of the pinned MeshCentral package's public directory and run `node console.test.cjs`. Optionally set `BROWSER_PATH` to a Chromium executable. This uses simulated WebSockets and real upstream browser scripts. Test live video and input separately on a noncritical host.
+
+## Recovery media
+
+In **ISO**, choose a local image and click **Save to Pi** once. Administrators share an 8 GiB library in `/var/lib/hos-kvm`. The service accepts sector-aligned ISO 9660 images smaller than 2 GiB and never overwrites a name. Verify the publisher's checksum before uploading. A format check does not establish authenticity. Use **Delete** only when other administrators no longer need the image.
+
+Choose a saved image and **Attach ISO** for the selected host. The browser loads the image from the Pi and serves the virtual disc until the tab or session closes. Loading and attaching do not restart the host or change boot order. Keep the tab open. Start a fresh session before recovery work and allow for the 30-minute session limit. Avoid attaching media before a password change.
+
+## Changing a password
+
+**Password** changes the signed-in console user's password using the current password and the backend's password policy. Use at least 14 characters. Success signs out the user's gateway sessions, including video, serial and media. It leaves MEBx, Proxmox and Pi accounts unchanged. A stored bootstrap password becomes obsolete.
+
+## Serial over LAN
+
+Choose **Serial** beside the host and connect. Switch from **View only** to **Input on** to send keys. Serial text is independent of HDMI and requires a host-side producer. For firmware output, enable serial console redirection to AMT if the firmware offers that option. Linux can present a login separately.
+
+Run these read-only checks from the Proxmox host shell. Match the PCI serial controller to the device path. Never assume a fixed ttyS number.
+
+```sh
+lspci -nnk | grep -A3 -i 'serial controller'
+for p in /sys/class/tty/ttyS*/device; do printf '%s -> %s\n' "$p" "$(readlink -f "$p")"; done
+cat /proc/cmdline
+systemctl list-units 'serial-getty@*'
+```
+
+Only after confirming the AMT port and checking that it is unused, start `serial-getty@ttySN.service` with the actual number for a temporary login test. Enable it at boot only after testing. Kernel boot messages require a serial console parameter and boot-menu output requires separate bootloader configuration. Preserve the existing local console. See the [Linux serial console guide](https://www.kernel.org/doc/html/latest/admin-guide/serial-console.html) and [systemd getty documentation](https://www.freedesktop.org/software/systemd/man/257/systemd-getty-generator.html).
