@@ -846,7 +846,8 @@ body.app-open .pane-controls {
 }
 
 .top-bar.app-context .edit-only-btn,
-body.app-open .edit-only-btn {
+body.app-open .edit-only-btn,
+body.app-open :is(#btn-store, #btn-edit, #btn-settings) {
   display: none !important;
 }
 
@@ -1231,3 +1232,22 @@ body.app-open .workspace-viewport {
 .agent-row span { margin-left: 12px; font-size: 14px; }
 .agent-row small { display: block; color: var(--muted); margin-top: 5px; }
 .agent-online { color: var(--accent); }
+
+.dashboard-settings .setting-row[hidden] { display: none; }
+.dashboard-settings .settings-back { margin-left: auto; }
+.settings-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 12px;
+}
+.settings-tiles .settings-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 92px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.settings-tile .material-symbols-rounded { color: var(--accent); font-size: 28px; }

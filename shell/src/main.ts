@@ -21,7 +21,6 @@ import {
 import { startDisplayIdle } from './display-idle';
 import { Modals } from './modals';
 import { Taskbar } from './taskbar';
-import { showToast } from './toast';
 import { Workspace } from './workspace';
 
 function syncBrowserViewport(): void {
@@ -82,20 +81,8 @@ async function boot(): Promise<void> {
       if (!workspace.isEditMode()) workspace.setEditMode(true);
       void fetchComponents().then((list) => {
         taskbar.setComponents(list);
-        modals.openAddDrawer(list, {
-          onWidget: (component) => {
-            void workspace.addGridItem(component);
-            showToast(`${component.name} added to dashboard`, 'success');
-          },
-          onApp: (component) => {
-            void workspace.addGridItem(component);
-            showToast(`${component.name} added to dashboard`, 'success');
-          },
-          onAction: (component) => {
-            void workspace.addGridItem(component);
-            showToast(`${component.name} added to dashboard`, 'success');
-          },
-        });
+        const add = (component: ComponentInfo) => void workspace.addGridItem(component);
+        modals.openAddDrawer(list, { onWidget: add, onApp: add, onAction: add });
       });
     });
     taskbar.onPanePrev(() => workspace.prevPane());
@@ -107,7 +94,7 @@ async function boot(): Promise<void> {
         Object.assign(config, next);
         taskbar.updateConfig(next);
         workspace.updateConfig(next);
-      });
+      }, workspace.settingsEntries());
     });
     taskbar.onStore(() => {
       modals.openStore(() => {

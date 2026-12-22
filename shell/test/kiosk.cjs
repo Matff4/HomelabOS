@@ -38,6 +38,7 @@ async function test(page, base) {
   for (const method of ['taskbar', 'sdk', 'taskbar']) {
     await page.locator('.grid-launcher-app .grid-launcher-hit').click();
     await close.waitFor();
+    for (const id of ['edit','store','settings']) assert(!await page.locator('#btn-'+id).isVisible());
     const app = page.frameLocator('.app-overlay-frame');
     await app.locator('h1').waitFor();
     assert.equal(await cursor(app.locator('h1')), 'none');
@@ -55,6 +56,7 @@ async function test(page, base) {
     assert.equal(await page.locator('.app-overlay, .app-context, .app-open').count(), 0);
     assert.equal(await page.locator('#os-title').innerText(), 'Homelab OS');
     assert(await page.locator('.stat-container').isVisible());
+    for (const id of ['edit','store','settings']) assert(await page.locator('#btn-'+id).isVisible());
     assert(await page.locator('.workspace-viewport').isVisible());
   }
   await page.locator('#btn-store').click();
@@ -172,6 +174,11 @@ async function test(page, base) {
   assert.equal(await page.locator('#modal-confirm').count(), 0);
   assert.equal(cycles,0);
   await page.locator('#btn-settings').tap();
+  for (const name of ['Appearance','System']) {
+    await page.getByRole('button',{name,exact:true}).tap();
+    await page.locator('.settings-back').tap();
+  }
+  await page.getByRole('button',{name:'Display',exact:true}).tap();
   assert(await page.locator('#settings-form').evaluate(el => el.scrollHeight <= el.clientHeight + 1));
   await page.selectOption('[name=displaySleepSeconds]', '60');
   assert.equal(await page.locator('#settings-form').evaluate(el => el.checkValidity()),false);
@@ -204,7 +211,11 @@ async function test(page, base) {
   assert.equal((await page.locator('#agent-invite input').inputValue()).length,64);
   await page.locator('#agent-cancel').tap();
   await page.locator('#agent-invite').waitFor({state:'hidden'});
-  await page.route('**/api/plugins/pve/status', route => route.fulfill({json:[{
+  let network='ok', missed=0;
+  await page.route('**/api/plugins/pve/status', route => {
+    if(network==='fail'){missed++; return route.abort();}
+    if(network==='deny') return route.fulfill({status:403});
+    return route.fulfill({json:[{
     id:'monitor-1',name:'Rack A',last_seen:1700000000,cpu:.25,memory:.52,
     nodes:[{node:'pve01',status:'online',cpu:.25,mem:16*2**30,maxmem:32*2**30,
       disk:35*2**30,maxdisk:100*2**30,uptime:432000},
@@ -216,7 +227,8 @@ async function test(page, base) {
       mem:2**30,maxmem:4*2**30,uptime:21300},
       {name:'monitor',vmid:101,type:'lxc',node:'pve01',status:'running',cpu:.03,
         mem:115*2**20,maxmem:512*2**20,uptime:985}]
-  }]}));
+  }]});
+  });
   const pve = ['cluster','node','guests','inventory'].map((key,i) => ({
     instance_id:key, component_id:'pve_'+key, x:i===3?0:i*4, y:i===3?2:0,
     w:i===3?1:4,h:i===3?1:2,pane:0,config:{}
@@ -229,6 +241,25 @@ async function test(page, base) {
     await widget.getByText(value,{exact:true}).waitFor();
     assert(await widget.locator('body').evaluate(() => document.documentElement.scrollHeight<=innerHeight+1));
   }
+  const cluster = page.frameLocator('iframe[title="PVE Cluster"]');
+  network='fail';
+  await page.clock.fastForward(5001);
+  await page.waitForTimeout(200);
+  assert(missed>0);
+  assert(await cluster.getByText('25%',{exact:true}).isVisible());
+  assert(!await cluster.getByRole('status').isVisible());
+  await page.clock.fastForward(1200);
+  await cluster.getByText(/Stale data/).waitFor();
+  network='ok';
+  await page.clock.fastForward(5100);
+  await cluster.getByRole('status').waitFor({state:'hidden'});
+  network='deny';
+  await page.clock.fastForward(5100);
+  await cluster.getByText(/View on kiosk/).waitFor();
+  assert(!await cluster.getByText('25%',{exact:true}).isVisible());
+  network='ok';
+  await page.clock.fastForward(5100);
+  await cluster.getByText('25%',{exact:true}).waitFor();
   if(process.env.PREVIEW_DIR) await page.screenshot({path:join(process.env.PREVIEW_DIR,'PVE-widgets.png')});
   await page.locator('.grid-launcher-app .grid-launcher-hit').click();
   const inv=page.frameLocator('.app-overlay-frame');
@@ -242,6 +273,19 @@ async function test(page, base) {
   await close.waitFor({state:'hidden'});
   // Three independent instances, configured using the same UI as the LCD.
   const before = await (await page.request.get(layoutUrl)).json();
+  // Only three columns remain. The default 4×2 must shrink to 3×2.
+  const occupied = {...pve[0],w:9,h:3};
+  assert((await page.request.put(layoutUrl,{data:[occupied]})).ok());
+  await page.reload();
+  await page.waitForSelector('body[data-shell-ready]');
+  await page.locator('#btn-edit').click();
+  await page.locator('#btn-add').click();
+  await page.locator('.add-tile[data-id=pve_node]').click();
+  await page.locator('iframe[title="PVE Node"]').waitFor();
+  const fitted = await (await page.request.get(layoutUrl)).json();
+  assert.equal(fitted.length,2);
+  const added = fitted.find(i=>i.component_id==='pve_node');
+  assert.deepEqual([added.x,added.y,added.w,added.h],[9,0,3,2]);
   assert((await page.request.put(layoutUrl,{data:[]})).ok());
   await page.reload();
   await page.waitForSelector('body[data-shell-ready]');
@@ -255,9 +299,20 @@ async function test(page, base) {
     await page.getByRole('button',{name:'Save',exact:true}).click();
     await page.locator('#widget-settings-form').waitFor({state:'hidden'});
   }
+  const filled = await (await page.request.get(layoutUrl)).json();
+  await page.locator('#btn-add').click();
+  await page.locator('.add-tile[data-id=pve_node]').click();
+  await page.getByText(/No space for PVE Node/).waitFor();
+  assert.deepEqual(await (await page.request.get(layoutUrl)).json(),filled);
   await page.locator('#btn-edit').click();
   await page.reload();
   await page.waitForSelector('body[data-shell-ready]');
+  await page.locator('#btn-settings').click();
+  await page.getByRole('button',{name:'pve',exact:true}).click();
+  assert.equal(await page.locator('.settings-tile').count(),3);
+  await page.locator('.settings-tile').nth(1).click();
+  assert.equal(await page.locator('#widget-settings-form [name=node]').inputValue(),'pve02');
+  await page.locator('.modal-close-btn').click();
   const monitors = page.frameLocator('iframe[title="PVE Node"]');
   for(const [index,name] of names.entries()){
     const monitor = monitors.nth(index);

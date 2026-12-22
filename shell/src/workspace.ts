@@ -16,6 +16,7 @@ import {
   computeGridCapacity,
   computeGridSpec,
   applyGridSpecToDocument,
+  MAX_PANES,
   findEmptyCell,
   getBrowserViewport,
   gridCapacityKey,
@@ -29,8 +30,6 @@ import {
 import { icon, icons } from './icons';
 import { fetchActionActive, invokePluginAction, prepareAction } from './actions';
 import { showToast } from './toast';
-
-const MAX_PANES = 8;
 
 function widgetTitle(item: LayoutItem, component: ComponentInfo): string {
   const custom = item.config?.title;
@@ -196,31 +195,40 @@ export class Workspace {
         ? (component.size ?? { w: 3, h: 1 })
         : { w: 1, h: 1 };
     const min = component.type === 'widget' ? (component.min_size ?? size) : { w: 1, h: 1 };
-    const w = Math.min(size.w, this.spec.cols);
-    const h = Math.min(Math.max(size.h, min.h), this.spec.rows);
-    const slot = findEmptyCell(
-      this.layout,
-      this.activePane,
-      w,
-      h,
-      this.spec.cols,
-      this.spec.rows,
-    );
+    const pane = this.activePane;
+    const { cols, rows } = this.spec;
+    let best: { x: number; y: number; w: number; h: number } | null = null;
+    // Prefer the requested footprint, then the largest allowed free rectangle.
+    for (let w = Math.min(Math.max(size.w, min.w), cols); w >= min.w; w--) {
+      for (let h = Math.min(Math.max(size.h, min.h), rows); h >= min.h; h--) {
+        if (best && w * h <= best.w * best.h) break;
+        const cell = findEmptyCell(this.layout, pane, w, h, cols, rows);
+        if (cell) best = { ...cell, w, h };
+      }
+    }
+    if (!best) {
+      showToast(`No space for ${component.name} (${min.w}×${min.h} minimum). Resize a tile or choose another pane.`, 'info');
+      return;
+    }
     const item: LayoutItem = {
       instance_id: `inst_${Date.now()}`,
       component_id: component.id,
-      x: slot.x,
-      y: slot.y,
-      w,
-      h,
-      pane: this.activePane,
+      ...best,
+      pane,
       config: {},
     };
     const clamped = clampLayoutItem(item, this.spec);
     this.layout.push(clamped);
-    await saveLayout(this.layout);
-    this.clearPaneEmptyState(this.activePane);
-    this.mountGridItem(clamped, component, this.activePane);
+    try {
+      await saveLayout(this.layout);
+    } catch {
+      this.layout = this.layout.filter(row => row.instance_id !== clamped.instance_id);
+      showToast('Could not save dashboard layout', 'error');
+      return;
+    }
+    this.clearPaneEmptyState(pane);
+    this.mountGridItem(clamped, component, pane);
+    showToast(`${component.name} added to dashboard`, 'success');
     if (component.type === 'app' || component.type === 'action') {
       this.armLauncher(clamped.instance_id);
     }
@@ -238,6 +246,20 @@ export class Workspace {
   /** @deprecated use addGridItem */
   async addWidget(component: ComponentInfo): Promise<void> {
     return this.addGridItem(component);
+  }
+
+  settingsEntries() {
+    return this.layout.flatMap(item => {
+      const component = this.components.get(item.component_id);
+      if (!component?.settings?.length || component.type !== 'widget') return [];
+      const label = widgetTitle(item, component);
+      return [{
+        plugin: component.plugin_id,
+        label: `${label} · Pane ${item.pane + 1} · Row ${item.y + 1}, col ${item.x + 1}`,
+        open: () => this.modals.openWidgetSettings(label, component.settings!, item.config,
+          next => this.applyWidgetConfig(item.instance_id, next)),
+      }];
+    });
   }
 
   async applyWidgetConfig(
@@ -359,6 +381,7 @@ export class Workspace {
       }),
       capacity,
     );
+    this.paneCount = this.resolvePaneCount(this.config, this.layout);
     applyGridSpecToDocument(spec);
 
     if (this.activePane >= this.paneCount) {

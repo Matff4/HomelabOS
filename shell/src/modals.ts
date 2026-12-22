@@ -102,13 +102,53 @@ export class Modals {
     });
   }
 
-  openSettings(config: SystemConfig, onSaved: (cfg: SystemConfig) => void): void {
+  openSettings(config: SystemConfig, onSaved: (cfg: SystemConfig) => void,
+    entries: { plugin: string; label: string; open: () => void }[] = []): void {
+    const home = () => this.openSettings(config, onSaved, entries);
+    const menu = (title: string, back?: () => void) => {
+      this.open(`<div class="modal-backdrop"><div class="modal-card modal-wide dashboard-settings">
+        <div class="modal-header"><h2></h2>
+          ${back ? '<button class="modal-btn settings-back">Back</button>' : ''}
+          <button type="button" class="taskbar-btn modal-close-btn" data-modal-close title="Close">${icon(icons.close)}</button>
+        </div>
+        <div class="modal-body settings-tiles"></div>
+      </div></div>`);
+      this.root.querySelector('h2')!.textContent = title;
+      if (back) this.root.querySelector('.settings-back')!.addEventListener('click', back);
+      const tiles = this.root.querySelector('.settings-tiles')!;
+      return (name: string, symbol: string, open: () => void, id = '') => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'modal-btn settings-tile';
+        if (id) button.id = id;
+        button.innerHTML = icon(symbol);
+        button.append(name);
+        button.addEventListener('click', open);
+        tiles.appendChild(button);
+      };
+    };
+    const tile = menu('Dashboard Settings');
+    const section = (name: 'Appearance' | 'System' | 'Display') => this.openSettingsSection(name, config, onSaved, home);
+    tile('Appearance', 'palette', () => section('Appearance'));
+    tile('System', 'tune', () => section('System'));
+    tile('Display', 'monitor', () => section('Display'));
+    tile('Agents', 'dns', () => openAgents(this, home), 'agents-btn');
+    for (const plugin of new Set(entries.map(entry => entry.plugin))) {
+      tile(plugin, 'extension', () => {
+        const widget = menu(plugin, home);
+        for (const entry of entries.filter(e => e.plugin === plugin)) widget(entry.label, 'widgets', entry.open);
+      });
+    }
+  }
+
+  private openSettingsSection(name: 'Appearance' | 'System' | 'Display', config: SystemConfig,
+    onSaved: (cfg: SystemConfig) => void, back: () => void): void {
     this.open(`
       <div class="modal-backdrop">
         <div class="modal-card modal-wide dashboard-settings">
           <div class="modal-header">
-            <h2>Dashboard Settings</h2>
-            <button type="button" class="modal-btn" style="margin-left:auto" id="agents-btn">Agents</button>
+            <h2>${name}</h2>
+            <button type="button" class="modal-btn settings-back">Back</button>
             <button type="button" class="taskbar-btn modal-close-btn" data-modal-close title="Close">
               ${icon(icons.close)}
             </button>
@@ -135,7 +175,7 @@ export class Modals {
               </label>
               <label class="setting-row store-url">Plugin store URL
                 <input type="url" name="marketplaceUrl" class="setting-input"
-                  value="${config.marketplaceUrl ?? ''}"
+                  value=""
                   placeholder="https://raw.githubusercontent.com/…/index.json" />
               </label>
               <label class="setting-row">Dim after
@@ -161,9 +201,17 @@ export class Modals {
     `);
 
     const form = this.root.querySelector('#settings-form') as HTMLFormElement | null;
-    this.root.querySelector('#agents-btn')?.addEventListener('click', () =>
-      openAgents(this, () => this.openSettings(config, onSaved)));
+    this.root.querySelector('.settings-back')?.addEventListener('click', back);
     if (!form) return;
+    form.querySelector<HTMLInputElement>('[name=marketplaceUrl]')!.value = config.marketplaceUrl ?? '';
+    for (const row of form.querySelectorAll<HTMLElement>('.setting-row')) {
+      const field = row.querySelector<HTMLInputElement | HTMLSelectElement>('[name]');
+      const key = field?.name ?? 'displayHint';
+      const group = key.startsWith('display') ? 'Display'
+        : ['timeFormat', 'ramFormat', 'marketplaceUrl'].includes(key) ? 'System' : 'Appearance';
+      row.hidden = group !== name;
+      if (field) field.disabled = row.hidden;
+    }
     const dim = form.querySelector<HTMLSelectElement>('[name=displayDimSeconds]')!;
     const sleep = form.querySelector<HTMLSelectElement>('[name=displaySleepSeconds]')!;
     form.addEventListener('change', () => {
@@ -173,20 +221,21 @@ export class Modals {
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       const data = new FormData(form);
-      const rawMarketplace = String(data.get('marketplaceUrl') ?? '').trim();
-      const next: SystemConfig = {
-        ...config,
-        theme: data.get('theme') as SystemConfig['theme'],
-        accentColor: data.get('accentColor') as SystemConfig['accentColor'],
-        timeFormat: data.get('timeFormat') as SystemConfig['timeFormat'],
-        ramFormat: data.get('ramFormat') as SystemConfig['ramFormat'],
-        barHeight: data.get('barHeight') as SystemConfig['barHeight'],
-        widgetBarHeight: data.get('widgetBarHeight') as SystemConfig['widgetBarHeight'],
-        displayDimSeconds: Number(dim.value),
-        displaySleepSeconds: Number(sleep.value),
-        displayDimPercent: Number(data.get('displayDimPercent')),
-        marketplaceUrl: rawMarketplace || null,
-      };
+      const next = { ...config };
+      if (name === 'Appearance') {
+        next.theme = data.get('theme') as SystemConfig['theme'];
+        next.accentColor = data.get('accentColor') as SystemConfig['accentColor'];
+        next.barHeight = data.get('barHeight') as SystemConfig['barHeight'];
+        next.widgetBarHeight = data.get('widgetBarHeight') as SystemConfig['widgetBarHeight'];
+      } else if (name === 'System') {
+        next.timeFormat = data.get('timeFormat') as SystemConfig['timeFormat'];
+        next.ramFormat = data.get('ramFormat') as SystemConfig['ramFormat'];
+        next.marketplaceUrl = String(data.get('marketplaceUrl') ?? '').trim() || null;
+      } else {
+        next.displayDimSeconds = Number(dim.value);
+        next.displaySleepSeconds = Number(sleep.value);
+        next.displayDimPercent = Number(data.get('displayDimPercent'));
+      }
       void saveConfig(next).then(() => {
         applyTheme(next);
         onSaved(next);
@@ -303,7 +352,7 @@ export class Modals {
       <div class="modal-backdrop">
         <div class="modal-card modal-widget-settings">
           <div class="modal-header">
-            <h2>${widgetName}</h2>
+            <h2></h2>
             <button type="button" class="taskbar-btn modal-close-btn" data-modal-close title="Close">
               ${icon(icons.close)}
             </button>
@@ -321,6 +370,7 @@ export class Modals {
       </div>
     `);
 
+    this.root.querySelector('h2')!.textContent = widgetName;
     const form = this.root.querySelector('#widget-settings-form') as HTMLFormElement | null;
     form?.addEventListener('submit', (event) => {
       event.preventDefault();

@@ -6,6 +6,7 @@ const BAR_HEIGHT: Record<string, number> = { small: 36, medium: 48, big: 64 };
 export const MIN_CELL = 90;
 export const MAX_CELL = 130;
 const MIN_COLS = 4;
+export const MAX_PANES = 8;
 const MAX_COLS = 16;
 /** Visual gap between adjacent widget tiles (px). */
 export const GRID_GAP = 10;
@@ -187,7 +188,7 @@ export function findEmptyCell(
   cols: number,
   rows: number,
   excludeInstanceId?: string,
-): { x: number; y: number } {
+): { x: number; y: number } | null {
   const ww = Math.max(1, Math.min(w, cols));
   const hh = Math.max(1, Math.min(h, rows));
   const others = layout.filter(
@@ -202,7 +203,7 @@ export function findEmptyCell(
       }
     }
   }
-  return { x: 0, y: 0 };
+  return null;
 }
 
 /** Move colliding items to free cells (keeps first item in each collision pair). */
@@ -229,7 +230,20 @@ export function resolveLayoutCollisions(
       capacity.rows,
       item.instance_id,
     );
-    result.push({ ...item, x: slot.x, y: slot.y });
+    if (slot) result.push({ ...item, ...slot });
+    else {
+      // Preserve entries from older, overfilled layouts without covering the first tile.
+      let moved = false;
+      for (let pane = 0; pane < MAX_PANES; pane++) {
+        if (pane === item.pane) continue;
+        const free = findEmptyCell([...layout, ...result], pane, item.w, item.h, capacity.cols, capacity.rows);
+        if (!free) continue;
+        result.push({ ...item, ...free, pane });
+        moved = true;
+        break;
+      }
+      if (!moved) result.push(item); // Never discard an existing instance.
+    }
   }
   return result;
 }
