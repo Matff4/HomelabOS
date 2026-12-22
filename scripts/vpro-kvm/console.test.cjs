@@ -11,41 +11,65 @@ const path = require('node:path');
         p.on('pageerror', e => { errors.push(e); console.error(e); });
         await p.route('**/*', route => {
             const url = new URL(route.request().url());
-            const file = url.pathname.startsWith('/scripts/') ?
-                path.join(process.env.MESH_PUBLIC,url.pathname) :
-                path.join(__dirname,url.pathname.endsWith('/') ? 'index.html' : 'console.js');
-            return route.fulfill({path:file,headers:{'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src wss://console.test"}});
+            const name = path.basename(url.pathname);
+            const file = url.pathname.endsWith('/') ? path.join(__dirname,'index.html') :
+                name === 'console.js' ? path.join(__dirname,name) : path.join(process.env.MESH_PUBLIC,'scripts',name);
+            return route.fulfill({path:file,headers:{'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' wss://console.test"}});
         });
         await p.addInitScript(() => {
             window.requests = [];
+            window.fetch = async (path,options) => {
+                requests.push(path);
+                if (path === 'login' && options.body.get('password') !== 'sample') return new Response(null,{status:401});
+                if (path === 'login') { window.signed = true; return new Response(null,{status:204}); }
+                if (path === 'logout') { window.signed = false; return new Response(null,{status:204}); }
+                if (!window.signed) return new Response(null,{status:401});
+                if (path === 'hosts' && !window.enrolled) return Response.json({enroll:true});
+                if (path === 'authenticator') return Response.json({secret:'TEST-KEY'});
+                if (path === 'verify') { window.enrolled = true; return new Response(null,{status:204}); }
+                if (path === 'hosts') return Response.json({hosts:[
+                    {_id:'node//a',name:'PVE-01',pwr:6,intelamt:{tls:1}},
+                    {_id:'node//b',name:'PVE-02',pwr:1,intelamt:{tls:0}}
+                ]});
+                if (path === 'groups') return Response.json({groups:[{_id:'mesh//test',name:'Lab'}]});
+                throw new Error('Unexpected request');
+            };
             window.framesSent = [];
             window.WebSocket = class {
                 static OPEN = 1;
                 constructor(url) {
                     this.url = url;
-                    if (url.endsWith('control.ashx')) window.ctrl = this;
-                    else window.relay = this;
+                    window.relay = this;
                     this.readyState = 1;
                     setTimeout(() => {
-                        this.onopen?.({});
-                        if (this === window.ctrl) this.onmessage({data:'{"action":"userinfo"}'});
+                        this.onopen?.({}); this.opened = true;
+
                     },0);
                 }
                 close() { this.readyState = 3; setTimeout(() => this.onclose?.(),0); }
                 receive(data) { this.onmessage({data:new Uint8Array(data).buffer}); }
                 send(data) {
                     if (typeof data !== 'string') return framesSent.push([...new Uint8Array(data)]);
-                    const m = JSON.parse(data);
-                    requests.push(m);
-                    if (m.action === 'nodes') this.onmessage({data:JSON.stringify({action:'nodes',nodes:{lab:[
-                        {_id:'node//a',name:'PVE-01',pwr:6,intelamt:{tls:1}},
-                        {_id:'node//b',name:'PVE-02',pwr:1,intelamt:{tls:0}}
-                    ]}})});
+                    throw new Error('Unexpected control message');
                 }
             };
         });
         await p.goto('https://console.test/plugins/vPro-KVM/');
+        await p.waitForSelector('#submit:enabled');
+        if (process.env.PREVIEW) await p.screenshot({path:process.env.PREVIEW.replace('kvm-preview','kvm-login')});
+        await p.fill('[name=username]','fixture');
+        await p.fill('#signin [name=password]','incorrect');
+        await p.click('#submit');
+        await p.waitForSelector('#error:not(:empty)');
+        await p.fill('#signin [name=password]','sample');
+        await p.click('#submit');
+        await p.waitForSelector('#secret:not(:empty)');
+        await p.fill('#enroll input','123456');
+        await p.click('#enroll .primary');
         await p.waitForSelector('#connect:enabled');
+        await p.click('#manage');
+        await p.waitForSelector('#groups option',{state:'attached'});
+        await p.click('#addhost .cancel');
         await p.selectOption('#host','node//b');
         assert(await p.isDisabled('#connect'));
         await p.selectOption('#host','node//a');
@@ -53,7 +77,7 @@ const path = require('node:path');
         await p.click('#power');
         await p.getByText('Power on',{exact:true}).click();
         await p.getByText('Close',{exact:true}).click();
-        assert.equal(await p.evaluate(() => requests.some(m => m.action === 'poweraction')),false);
+        assert.equal(await p.evaluate(() => requests.includes('power')),false);
         await p.click('#connect');
         assert(await p.isDisabled('#host'));
         assert.equal(await p.evaluate(() => relay.url),'wss://console.test/plugins/vPro-KVM/webrelay.ashx?p=2&host=node//a&port=16995&tls=1&serverauth=1');
@@ -85,8 +109,16 @@ const path = require('node:path');
         await p.click('#connect');
         assert(await p.isHidden('#screen'));
         assert(await p.isHidden('#keys'));
-        await p.evaluate(() => ctrl.close());
-        await p.waitForSelector('#login');
+        await p.click('#media');
+        await p.setInputFiles('#image',{name:'test.iso',mimeType:'application/octet-stream',buffer:Buffer.alloc(2048)});
+        await p.click('#iso .primary');
+        await p.waitForFunction(() => relay.opened);
+        await p.evaluate(() => relay.receive([0x14,0,0,0,4,0,0,0,0]));
+        await p.getByText('Detach ISO',{exact:true}).waitFor();
+        await p.click('#media');
+        await p.getByText('Detach',{exact:true}).click();
+        await p.click('#logout');
+        await p.waitForSelector('#signin');
         assert(await p.isDisabled('#power'));
         assert.deepEqual(errors,[]);
         console.log('Console browser checks passed');

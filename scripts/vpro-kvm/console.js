@@ -4,12 +4,12 @@
 const $ = id => document.getElementById(id);
 const host = $('host'), screen = $('screen'), dialog = $('dialog');
 const powers = ['Unknown','Powered on','Sleeping','Sleeping','Deep sleep','Hibernating','Soft off','Present','Off'];
-let control, nodes = [], desk, live = false, capture = false, started, timer, pending = false;
+let nodes = [], desk, live = false, capture = false, started, timer, pending = false;
 const held = new Map(), modifiers = new Set();
 let mask = 0, x = 0, y = 0;
 const selected = () => nodes.find(n => n._id === host.value);
 const secure = n => n && (n.intelamt.tls === 1 || n.intelamt.tls === true);
-const send = data => control.send(JSON.stringify(data));
+
 
 function status(label, kind = '') {
     $('status').className = kind;
@@ -28,22 +28,181 @@ function metadata() {
     $('power').disabled = !secure(n);
     $('connect').disabled = !secure(n);
     $('connect').textContent = desk ? 'Disconnect' : 'Connect';
-    host.disabled = !!desk || !nodes.length;
+    $('media').disabled = !secure(n);
+    host.disabled = !!desk || !!media || !nodes.length;
 }
 function ready(message) {
     metadata();
     const n = selected();
     status('Disconnected');
-    $('note').textContent = n ? 'MeshCentral · last reported state' : '';
-    if (!n) return empty('No AMT hosts', 'Add an Intel AMT device in MeshCentral, then refresh this list.', 'Refresh', refresh);
-    if (!secure(n)) return empty(n.name, 'Enable TLS on this device in MeshCentral, then refresh.', 'Refresh', refresh);
+    $('note').textContent = n ? 'Last reported state' : '';
+    if (!n) return empty('No AMT hosts', 'Use Add host to enroll your first Intel AMT device.', 'Refresh', refresh);
+    if (!secure(n)) return empty(n.name, 'TLS must be enabled for this controller.', 'Refresh', refresh);
     empty(n.name, message || ([6,8].includes(n.pwr) ? 'Last reported off. Use Power to start this host. Connecting alone will not power it on.' : 'Open the Intel AMT console in view-only mode. Enable input when you’re ready.'), 'Connect to console', connect);
 }
-function refresh() {
-    if (pending || control?.readyState !== WebSocket.OPEN) return;
-    pending = true;
-    send({action:'nodes', skip:0});
+let authorized = false, media = null, generation = 0;
+const admin = $('admin');
+window.urlvars = {};
+async function api(path, fields = {}) {
+    const res = await fetch(path,{method:'POST',body:new URLSearchParams(fields),cache:'no-store',redirect:'error'});
+    if (res.status === 401 && path !== 'login') lock();
+    if (!res.ok) throw new Error('Request failed');
+    return res.status === 200 ? res.json() : {};
 }
+function lock() {
+    generation++;
+    pending = authorized = false;
+    dialog.close();
+    admin.close();
+    unmount();
+    nodes = [];
+    host.replaceChildren();
+    stop();
+    document.body.classList.add('locked');
+    $('submit').disabled = false;
+}
+async function refresh(initial = false) {
+    if (pending || (!authorized && initial !== true)) return;
+    pending = true;
+    const current = generation;
+    try {
+        const data = await api('hosts');
+        if (current !== generation) return;
+        authorized = true;
+        if (data.enroll) {
+            openAdmin('enroll');
+            const challenge = await api('authenticator');
+            if (current === generation && admin.open) $('secret').textContent = challenge.secret;
+            return;
+        }
+        document.body.classList.remove('locked');
+        list([data.hosts]);
+
+    } catch {
+        if (current === generation) {
+            if (admin.open) $('adminError').textContent = 'Could not load authenticator setup.';
+            else if (!authorized) { lock(); $('error').textContent = 'Console unavailable. Please try again.'; }
+            else $('note').textContent = 'Host information may be stale';
+        }
+    } finally { if (current === generation) pending = false; }
+}
+$('signin').onsubmit = async e => {
+    e.preventDefault();
+    $('submit').disabled = true;
+    $('error').textContent = '';
+    try {
+        const fields = new FormData(e.target);
+        e.target.elements.password.value = e.target.elements.token.value = '';
+        await api('login', fields);
+        await refresh(true);
+    } catch {
+        $('error').textContent = 'Sign-in failed. Check your username, password and current authenticator code.';
+    } finally { $('submit').disabled = false; }
+};
+async function logout() {
+    lock();
+    $('submit').disabled = true;
+    try { await api('logout'); $('error').textContent = ''; }
+    catch { $('error').textContent = 'Could not confirm sign-out. Close the browser and retry when connected.'; }
+    finally { $('submit').disabled = false; }
+}
+$('logout').onclick = logout;
+function openAdmin(id) {
+    release();
+    $('adminError').textContent = '';
+    for (const f of admin.querySelectorAll('form')) f.hidden = f.id !== id;
+    if (!admin.open) admin.showModal();
+}
+admin.onclose = () => {
+    $('secret').textContent = '';
+    for (const f of admin.querySelectorAll('form')) f.reset();
+    if (!$('enroll').hidden && authorized && document.body.classList.contains('locked')) logout();
+};
+for (const b of admin.querySelectorAll('.cancel')) b.onclick = () => admin.close();
+$('enroll').onsubmit = async e => {
+    e.preventDefault();
+    try {
+        await api('verify',new FormData(e.target));
+        $('enroll').hidden = true;
+        admin.close();
+        await refresh();
+    } catch { $('adminError').textContent = 'Verification failed. Enter a fresh six-digit code.'; }
+};
+async function groups() {
+    const data = await api('groups');
+    $('groups').replaceChildren(...data.groups.map(g => new Option(g.name,g._id)));
+}
+$('manage').onclick = async () => {
+    openAdmin('addhost');
+    try { await groups(); } catch { $('adminError').textContent = 'Could not load host groups.'; }
+};
+$('newGroup').onclick = async () => {
+    const name = window.prompt('New Intel AMT group name');
+    if (!name?.trim()) return;
+    try { await api('new-group',{name}); await groups(); }
+    catch { $('adminError').textContent = 'Could not create group. Check your permissions.'; }
+};
+$('addhost').onsubmit = async e => {
+    e.preventDefault();
+    const fields = new FormData(e.target);
+    if (!fields.get('group')) { $('adminError').textContent = 'Create a group first.'; return; }
+    e.target.elements.password.value = '';
+    e.submitter.disabled = true;
+    try {
+        await api('add',fields);
+        admin.close();
+        await refresh();
+    } catch { $('adminError').textContent = 'Check the management address, group and your permissions.'; }
+    finally { e.submitter.disabled = false; }
+};
+function unmount() {
+    const old = media;
+    media = null;
+    if (old) {
+        old.onStateChanged = null;
+        if (old.socket) old.socket.onopen = old.socket.onclose = old.socket.onmessage = null;
+        old.Stop();
+    }
+    $('media').textContent = 'ISO';
+    metadata();
+}
+$('media').onclick = () => {
+    if (media) return menu('Detach ISO from ' + selected().name + '?','Wait for the host to finish reading the disc.',[['Detach',unmount]]);
+    $('isoTarget').textContent = 'Attach ISO · ' + selected().name;
+    openAdmin('iso');
+};
+$('iso').onsubmit = e => {
+    e.preventDefault();
+    const file = $('image').files[0];
+    if (!file || !/\.iso$/i.test(file.name) || !file.size || file.size >= 2**31 || file.size%2048) {
+        $('adminError').textContent = 'Choose a sector-aligned ISO smaller than 2 GiB.';
+        return;
+    }
+    try {
+        const drive = CreateAmtRemoteIder();
+        // The redirection client receives ArrayBuffers. IDER expects byte strings.
+        drive.ProcessBinaryData = data => {
+            const bytes = new Uint8Array(data);
+            for (let i=0;i<bytes.length;i+=8192) drive.ProcessData(String.fromCharCode(...bytes.subarray(i,i+8192)));
+        };
+        drive.cdrom = file;
+        drive.iderStart = 0;
+        const link = media = CreateAmtRedirect(drive,null);
+        metadata();
+        link.onStateChanged = (_,state) => {
+            if (media !== link) return;
+            if (state === 0) { unmount(); return; }
+            $('media').textContent = state === 3 ? 'Detach ISO' : 'Cancel ISO';
+        };
+        link.Start(host.value,16995,'*','*',1);
+        link.socket.onclose = () => {
+            if (media !== link) return;
+            unmount();
+            menu('Media disconnected','Check IDE redirection support and host availability.');
+        };
+        admin.close();
+    } catch { unmount(); $('adminError').textContent = 'Media redirection unavailable.'; }
+};
 function list(groups) {
     pending = false;
     const previous = host.value;
@@ -54,6 +213,7 @@ function list(groups) {
     if (!secure(next)) {
         dialog.close();
         if (desk) stop();
+        if (media) unmount();
     }
     host.replaceChildren(...nodes.map(n => new Option(n.name,n._id)));
     if (next) host.value = previous;
@@ -65,39 +225,11 @@ function list(groups) {
     else if (!desk) ready();
     else metadata();
 }
-function session() {
-    $('login').hidden = true;
-    empty('Opening console','Checking your MeshCentral session…');
-    status('Checking session','wait');
-    const ws = control = new WebSocket('wss://' + location.host + '/control.ashx');
-    pending = false;
-    const timeout = setTimeout(() => { ws.close(); }, 15000);
-    ws.onmessage = event => {
-        if (ws !== control) return;
-        let m;
-        try { m = JSON.parse(event.data); } catch { return; }
-        if (m.action === 'userinfo') refresh();
-        if (m.action === 'nodes' && m.nodes) { clearTimeout(timeout); list(m.nodes); }
-        if (m.action === 'ping') send({action:'pong'});
-        if (m.action === 'close') ws.close();
-    };
-    ws.onclose = () => {
-        clearTimeout(timeout);
-        if (ws !== control) return;
-        dialog.close();
-        nodes = [];
-        host.replaceChildren();
-        stop();
-        $('login').hidden = false;
-        status('Session unavailable');
-        empty('Sign in to continue','Open MeshCentral in a new tab. After signing in, return here and check the session.', 'Check session',session);
-    };
-}
 host.onchange = () => ready();
-setInterval(refresh,20000);
-window.addEventListener('focus', () => { if (!$('login').hidden) session(); else refresh(); });
-window.addEventListener('pagehide', () => { stop(); control.close(); });
-window.addEventListener('pageshow', event => { if (event.persisted) session(); });
+setInterval(() => { if (!admin.open) refresh(); },20000);
+window.addEventListener('focus', () => { if (!admin.open) refresh(); });
+window.addEventListener('pagehide', lock);
+window.addEventListener('pageshow', event => { if (event.persisted) refresh(true); });
 
 function stop(message) {
     clearInterval(timer);
@@ -152,7 +284,7 @@ function connect() {
         relay.socket.onclose = () => {
             if (desk === relay) stop('Relay closed. Check AMT power, TLS and KVM availability.');
         };
-    } catch { stop('Console client unavailable. Check the MeshCentral session and client version.'); }
+    } catch { stop('Console client unavailable. Check the session and client version.'); }
 }
 $('connect').onclick = () => desk ? stop() : connect();
 $('scale').onclick = () => { $('scale').textContent = screen.classList.toggle('fit') ? '1:1' : 'Fit'; };
@@ -182,10 +314,12 @@ $('power').onclick = () => {
     menu('Power · ' + n.name,'Last reported state — ' + (powers[n.pwr] || 'Unknown') + '. Verify the host before continuing.',
         [['Power on',302],['Reset',310],['Hard off',308]].map(([label,actiontype]) => [label,() =>
             menu(label + ' ' + n.name + '?', (n.host || n.name) + (actiontype === 302 ? ' will receive a power-on request.' : ' may immediately interrupt guests and lose unsaved data.'), [
-                ['Confirm ' + label.toLowerCase(),() => {
-                    if (selected()?._id !== n._id || !secure(selected()) || control.readyState !== WebSocket.OPEN) return;
-                    send({action:'poweraction',nodeids:[n._id],actiontype});
-                    menu('Request sent to MeshCentral','Verify the resulting power state. Delivery to the controller is not confirmed.');
+                ['Confirm ' + label.toLowerCase(),async () => {
+                    if (selected()?._id !== n._id || !secure(selected())) return;
+                    try {
+                        await api('power',{id:n._id,op:actiontype});
+                        menu('Power request sent','Verify the resulting power state before retrying.');
+                    } catch { if (authorized) menu('Request failed','Check your permissions and host state.'); }
                 },'danger']
             ]), actiontype === 302 ? '' : 'danger']));
 };
@@ -301,5 +435,5 @@ for (const labels of ['Esc F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 Del','1 2 3 4 
     }
     $('keys').append(row);
 }
-session();
+refresh(true);
 })();

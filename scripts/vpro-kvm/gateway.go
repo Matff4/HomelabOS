@@ -1,4 +1,4 @@
-// The only upstream is the loopback MeshCentral service. The dashboard can
+// Only the console assets and bounded API are reachable over HTTPS. The dashboard can
 // withdraw availability but cannot supply proxy destinations, HTML or secrets.
 package main
 
@@ -10,9 +10,9 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"net/http/httputil"
+
 	"net/netip"
-	"net/url"
+
 	"os"
 	"regexp"
 	"strings"
@@ -67,22 +67,19 @@ func gateway(host string, network netip.Prefix, backend http.Handler) http.Handl
 			http.Error(w, "Forbidden", 403)
 			return
 		}
-		if r.URL.Path == strings.TrimSuffix(entry, "/") {
-			http.Redirect(w, r, entry, 308)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		if (r.URL.Path == "/" || r.URL.Path == strings.TrimSuffix(entry, "/")) && r.Method == "GET" {
+			http.Redirect(w, r, entry, 303)
 			return
 		}
-		// The upstream AMT browser client opens webrelay relative to the page.
-		// Keep its cookie-based authentication and only admit TLS KVM here.
-		if r.URL.Path == entry+"webrelay.ashx" {
-			q, err := url.ParseQuery(r.URL.RawQuery)
-			if err != nil || r.Method != "GET" || !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") ||
-				len(q) != 5 || q.Get("p") != "2" || q.Get("port") != "16995" ||
-				q.Get("tls") != "1" || q.Get("serverauth") != "1" || !nodeID.MatchString(q.Get("host")) || len(q["host"]) != 1 || len(q["tls"]) != 1 || len(q["p"]) != 1 || len(q["port"]) != 1 || len(q["serverauth"]) != 1 {
-				http.Error(w, "Invalid console request", 400)
-				return
-			}
-			r.URL.Path, r.URL.RawPath = "/webrelay.ashx", ""
-			r.URL.RawQuery = url.Values{"p": {"2"}, "port": {"16995"}, "tls": {"1"}, "serverauth": {"1"}, "host": {q.Get("host")}}.Encode()
+		if !strings.HasPrefix(r.URL.Path, entry) {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Method != "GET" || r.Header.Get("Upgrade") != "" {
+			backend.ServeHTTP(w, r)
+			return
 		}
 		if r.URL.Path == entry+"console.js" {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
@@ -94,39 +91,30 @@ func gateway(host string, network netip.Prefix, backend http.Handler) http.Handl
 		if r.URL.Path == entry {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")
-			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src wss://"+host+"; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-			w.Header().Set("Referrer-Policy", "no-referrer")
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self' wss://"+host+"; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+			w.Header().Set("Referrer-Policy", "same-origin")
 			w.Write(landing)
 			return
 		}
-		backend.ServeHTTP(w, r)
-	})
-}
-
-func meshProxy() *httputil.ReverseProxy {
-	target, _ := url.Parse("http://127.0.0.1:4430")
-	return &httputil.ReverseProxy{
-		Rewrite: func(p *httputil.ProxyRequest) {
-			p.SetURL(target)
-			p.Out.Host = p.In.Host
-			p.Out.Header.Del("X-Real-IP")
-			p.Out.Header.Del("X-Forwarded-Port")
-			p.SetXForwarded()
-		},
-		// MeshCentral sends no-referrer, which makes browsers serialize the
-		// Origin of a form POST as "null". Keep cross-site referrers private
-		// and require the real origin on every POST and WebSocket upgrade.
-		ModifyResponse: func(res *http.Response) error {
-			if strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") {
-				res.Header.Set("Referrer-Policy", "same-origin")
+		switch strings.TrimPrefix(r.URL.Path, entry) {
+		case "common-0.0.1.js", "amt-0.2.0.js", "zlib.js", "zlib-inflate.js", "zlib-adler32.js", "zlib-crc32.js", "amt-desktop-0.0.2.js", "amt-redir-ws-0.1.0.js", "amt-ider-ws-0.0.1.js":
+			name := strings.TrimPrefix(r.URL.Path, entry)
+			response, err := clients.Get("http://127.0.0.1:4430/scripts/" + name)
+			if err != nil {
+				w.WriteHeader(503)
+				return
 			}
-			return nil
-		},
-		Transport: &http.Transport{ResponseHeaderTimeout: 30 * time.Second},
-		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			http.Error(w, "Console service unavailable", 503)
-		},
-	}
+			defer response.Body.Close()
+			if response.StatusCode != 200 || !strings.Contains(response.Header.Get("Content-Type"), "javascript") {
+				w.WriteHeader(503)
+				return
+			}
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			io.Copy(w, response.Body)
+		default:
+			http.NotFound(w, r)
+		}
+	})
 }
 
 func main() {
@@ -151,10 +139,10 @@ func main() {
 		}
 	}()
 	server := &http.Server{
-		Addr:              net.JoinHostPort(addr.String(), "443"),
-		Handler:           gateway(host, network, meshProxy()),
-		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12},
-		ReadHeaderTimeout: 8 * time.Second, IdleTimeout: 75 * time.Second,
+		Addr:        net.JoinHostPort(addr.String(), "443"),
+		Handler:     gateway(host, network, &consoleAPI{address: "127.0.0.1:4430", network: network}),
+		TLSConfig:   &tls.Config{MinVersion: tls.VersionTLS12},
+		ReadTimeout: 20 * time.Second, ReadHeaderTimeout: 8 * time.Second, IdleTimeout: 75 * time.Second,
 	}
 	log.Fatal(server.ListenAndServeTLS("/etc/hos-kvm/console.crt", "/etc/hos-kvm/console.key"))
 }
