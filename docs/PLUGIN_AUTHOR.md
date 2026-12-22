@@ -100,7 +100,7 @@ HomelabOS supports three component types. A single plugin may export more than o
 Dashboard tiles in the GridStack workspace. Users add them via **Edit → +**.
 
 - `size` / `min_size` — grid footprint (cells).
-- `settings` — optional declarative fields; shell renders a form in **Edit → gear**.
+- `settings` — optional declarative fields; the shell renders a form in **Edit → gear** and lists configured instances under **Dashboard Settings → plugin ID**. Each instance has its own saved configuration. Backend-only plugins can use an empty components array and have no widget settings tile.
 - Runs in a same-origin iframe with widget chrome (title bar, remove in edit mode).
 - See [`tests/fixtures/apps/demo-widget/`](../tests/fixtures/apps/demo-widget/) for SSE stats + manifest settings.
 
@@ -322,7 +322,7 @@ Optional `requires.core` (semver) will gate install when the marketplace API lan
 
 - **Phase 4** — install/update/delete API (`data/plugins/`, `registry.json`) ✅
 - **Phase 5** — in-shell store + [HomelabOS-Plugins](https://github.com/Matff4/HomelabOS-Plugins) catalog
-- **Future** — manifest `settings` → structured config form; `REQUEST_SETTINGS` iframe protocol (v1 parity)
+- **Future** — `REQUEST_SETTINGS` iframe protocol (v1 parity)
 
 ### After install
 

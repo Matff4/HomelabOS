@@ -12,6 +12,12 @@ The live widget displays watts, volts, amps, cumulative kWh, frequency, power fa
 - `GET /api/plugins/smart-pdu/history?range=1h` returns time buckets with sample counts, average watts and low/high watts.
 - `GET /api/plugins/smart-pdu/health` reports communication or meter errors.
 
+## USB troubleshooting
+
+Check the status timestamp twice, at least five seconds apart. A cached reading can coexist with `online: false`. Use `ls -l /dev/serial/by-id/` to confirm the path and check dialout access. Seeing the Micro in `lsusb` only confirms enumeration. If telemetry stalls, check the plugin health and kernel USB log. Avoid opening a second serial monitor while the plugin owns the port.
+
+The watchdog firmware uses an eight-second hardware watchdog and a 25 ms Wire timeout. After an OLED timeout it keeps metering and retries display initialization after one minute. The original outage did not establish the OLED as the cause. Treat controller resets and firmware changes as separate maintenance operations. Never use a rack cycle to recover monitoring.
+
 ## Power cycle
 
 **The entire rack loses power immediately, including the Pi.** Stop workloads and save changes before confirming. The Linux sync request flushes pending writes on the Pi. It does not shut down the servers or Pi gracefully.

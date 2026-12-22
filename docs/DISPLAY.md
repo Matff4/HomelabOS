@@ -1,6 +1,6 @@
 # Kiosk display sleep
 
-In **Dashboard Settings**, choose **Dim after**, **Dim brightness** and **Sleep after**. Both timers count from the last input, including interactions inside widgets and fullscreen apps. Select **Never** to disable either stage. When both are enabled, dimming must come first. Defaults are 2 minutes, 20% and 5 minutes.
+In **Dashboard Settings → Display**, choose **Dim after**, **Dim brightness** and **Sleep after**. Both timers count from the last input, including interactions inside widgets and fullscreen apps. Select **Never** to disable either stage. When both are enabled, dimming must come first. Defaults are 2 minutes, 20% and 5 minutes.
 
 The first tap wakes the kiosk and is consumed. A keyboard press, wheel or click also works. A VNC mirror of the kiosk shares this behavior. Regular browser tabs stay awake. The Pi, fan controller and telemetry keep running through both stages.
 

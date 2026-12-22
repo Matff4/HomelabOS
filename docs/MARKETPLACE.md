@@ -42,7 +42,7 @@ POST /api/plugins/{id}/update      → { "url": "<tarball_url>" }
 DELETE /api/plugins/{id}         → remove user-installed plugin
 ```
 
-Configure the catalog URL in **Settings → Plugin store URL**, or set `marketplaceUrl` in `data/config.json`.
+Configure the catalog URL in **Settings → System → Plugin store URL**, or set `marketplaceUrl` in `data/config.json`.
 
 ## Plugin package layout
 

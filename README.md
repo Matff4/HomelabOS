@@ -2,6 +2,8 @@
 
 Touchscreen kiosk for Raspberry Pi — monitor your homelab from a dedicated panel.
 
+See the [operator guide and plugin directory](docs/OPERATIONS.md), [agent pairing and Proxmox setup](docs/PVE.md), and [web-only KVM plan](docs/VPRO_KVM.md).
+
 ## Install on fresh Raspberry Pi OS Lite (64-bit)
 
 Flash SD card, then SSH in:
@@ -35,7 +37,7 @@ The Proxmox VE marketplace package includes cluster, node and guest widgets plus
 
 ## Display sleep
 
-In **Dashboard Settings**, choose how long the kiosk waits before dimming and sleeping. By default it dims to 20% after two idle minutes and sleeps after five. Tap once to wake. [Display setup and recovery](docs/DISPLAY.md) covers HDMI DDC/CI and software blanking.
+In **Dashboard Settings → Display**, choose how long the kiosk waits before dimming and sleeping. By default it dims to 20% after two idle minutes and sleeps after five. Tap once to wake. [Display setup and recovery](docs/DISPLAY.md) covers HDMI DDC/CI and software blanking.
 
 ## SmartPDU
 

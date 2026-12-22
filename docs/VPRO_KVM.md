@@ -1,12 +1,12 @@
 # vPro-KVM
 
-**Status — planned.** No release target or backend selection yet. This specification covers two MINISFORUM MS-01 SE nodes. The proposed marketplace ID is `vpro-kvm` to satisfy the lowercase manifest rules. The display name and public path retain `vPro-KVM`.
+**Status — planned.** Web-only plugin. Evaluate MeshCentral first. Neither backend has been verified on the target hardware. This specification covers two MINISFORUM MS-01 SE nodes. The proposed marketplace ID is `vpro-kvm` to satisfy the lowercase manifest rules. The display name and public path retain `vPro-KVM`.
 
 ## Operator experience
 
 Open **`https://<homelabos-ip>/plugins/vPro-KVM/`** from a management workstation. Sign in, choose either physical node, and use its keyboard, video and mouse from the browser. The console must work during POST, in UEFI setup, in the bootloader and after an OS failure. Both consoles must be usable simultaneously in separate tabs. A reachable PVE API is never a prerequisite.
 
-The first release targets a desktop browser. A kiosk shortcut can come later. PVE guest consoles, shell access, provisioning new firmware, virtual media, power actions and rack-wide PDU commands are outside this release.
+The first release targets a desktop browser. Install with a backend and `components: []`. The plugin must add no widget, app icon, action or launcher to the LCD. Setup, login and console selection live entirely on the management website. PVE guest consoles, shell access, provisioning new firmware, virtual media, power actions and rack-wide PDU commands are outside this release.
 
 ## Assumptions to verify before development
 
@@ -41,7 +41,18 @@ Isolated KVM service on independent infrastructure
 
 The KVM service may run on the Pi under a separate account if measurements show sufficient capacity, or on another independently powered management machine. The Pi and management switch must remain reachable. Check whether switching, routing, DNS, authentication or certificate validation depend on a VM hosted on either target. Document a tested local recovery path for those dependencies. A live console is impossible during loss of power to the entire rack.
 
-Keep the Go monitoring agent read-only. No host SSH keys, new guest agents or console commands over the telemetry channel. The KVM service owns authentication, AMT connections and session policy. The marketplace plugin supplies the launcher and integration settings. Disabling the plugin must remove access and terminate sessions.
+Keep the Go monitoring agent read-only. No host SSH keys, new guest agents or console commands over the telemetry channel. The KVM service owns authentication, AMT connections and session policy. The marketplace plugin registers the web entry and reports service health. The gateway owns its web setup page. Disabling the plugin must remove access and terminate sessions.
+
+### Implementation sequence
+
+| Milestone | Work | Evidence to proceed |
+| --- | --- | --- |
+| 1. Host readiness | Complete the two-node matrix above. Confirm how the operator reaches the independent management network if PVE is down. | Two separately identified AMT endpoints, their trust chains, consent requirements and a recovery path. Keep secrets outside the ticket. |
+| 2. Backend trial | Run an isolated MeshCentral instance on independent management infrastructure. Add only the two approved AMT targets. Test one console, then two. | Record results for POST, UEFI, OS handoff, both tabs, consent and disconnects. Compare idle and dual-console resource use against the kiosk baseline. |
+| 3. Web-only integration | Use a backend-only plugin and an independently supervised gateway. Define install, upgrade, disable and removal behavior. Configure the HTTPS prefix and WebSocket routing. | Compare the component list and dashboard layout before and after install. Both must remain unchanged. No console traffic goes through the Go collector. |
+| 4. Operator trial | Test setup, login, node grants, reconnect, revocation and recovery during a scheduled window. | Complete the acceptance checklist on each host and publish the runbook before enabling regular access. |
+
+If independent infrastructure is unavailable, measure the Pi first. Reject that placement if it disrupts cooling, metering, dashboard responsiveness or simultaneous sessions. A failed trial must leave the existing dashboard and monitoring services usable.
 
 ### Backend decision
 
