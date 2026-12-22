@@ -5,8 +5,8 @@
 set -euo pipefail
 
 INSTALL_DIR="${HOMELABOS_INSTALL_DIR:-/opt/homelabos}"
-SERVICE_USER="${HOMELABOS_SERVICE_USER:?HOMELABOS_SERVICE_USER required}"
-SERVICE_UID="${HOMELABOS_SERVICE_UID:?HOMELABOS_SERVICE_UID required}"
+SERVICE_USER="${HOMELABOS_SERVICE_USER:-}"
+SERVICE_UID="${HOMELABOS_SERVICE_UID:-}"
 SERVICE_HOME="${HOMELABOS_SERVICE_HOME:-/home/$SERVICE_USER}"
 LOCAL_IP="${HOMELABOS_LOCAL_IP:-}"
 
@@ -98,6 +98,7 @@ EOF
 cmd_enable() {
   require_root
   echo "==> Enabling dev VNC (wayvnc)..."
+  : "${SERVICE_USER:?HOMELABOS_SERVICE_USER required}" "${SERVICE_UID:?HOMELABOS_SERVICE_UID required}"
   export DEBIAN_FRONTEND=noninteractive
   apt-get install -y --no-install-recommends wayvnc
 
@@ -115,7 +116,7 @@ cmd_enable() {
   echo "Dev VNC ready:"
   echo "  Address : ${ip}:${VNC_PORT}"
   echo "  User    : homelabos"
-  echo "  Password: $(tr -d '\n' < "$PASS_FILE")  (also in $PASS_FILE)"
+  echo "  Password: sudo cat $PASS_FILE"
   echo ""
   echo "  systemctl status homelabos-vnc"
 }
@@ -138,7 +139,7 @@ cmd_status() {
   if [[ -f "$PASS_FILE" ]]; then
     echo "  address : ${ip}:${VNC_PORT}"
     echo "  user    : homelabos"
-    echo "  password: $(tr -d '\n' < "$PASS_FILE")"
+    echo "  password: sudo cat $PASS_FILE"
   else
     echo "  password: not configured (run enable)"
   fi

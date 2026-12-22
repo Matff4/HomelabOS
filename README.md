@@ -53,7 +53,7 @@ Mirrors the exact Cage/Chromium kiosk output using **wayvnc** (Wayland-native).
 homelabos-update --dev-vnc
 ```
 
-Connect with TigerVNC or RealVNC Viewer to `<pi-ip>:5900` — use the credentials printed by the VNC installer. Keep this development service on a trusted LAN. The Wayland session is owned by your Unix user (eg `pi`).
+Connect with TigerVNC or RealVNC Viewer to `<pi-ip>:5900` — sign in as `homelabos`. Read the generated password on the Pi with `sudo cat /opt/homelabos/data/dev-vnc.password`. Keep this development service on a trusted LAN. The Wayland session is owned by your Unix user (eg `pi`).
 
 ```bash
 sudo /opt/homelabos/scripts/dev-vnc.sh status

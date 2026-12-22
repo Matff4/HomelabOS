@@ -53,7 +53,7 @@ Mirrors the live Cage kiosk display — same pixels as the HDMI panel.
 homelabos-update --dev-vnc
 ```
 
-Connect: `<pi-ip>:5900` — no VNC login (dev mode). Session runs as your Unix user.
+Connect to `<pi-ip>:5900` as `homelabos`. Read the password on the Pi with `sudo cat /opt/homelabos/data/dev-vnc.password`. The kiosk runs under a separate Unix account.
 
 ```bash
 sudo /opt/homelabos/scripts/dev-vnc.sh status

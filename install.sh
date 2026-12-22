@@ -404,6 +404,7 @@ if [[ "$DEV_VNC_VALUE" -eq 1 ]]; then
     echo "WARN: --dev-vnc requires kiosk; skipping VNC setup"
   else
     echo "==> Enabling dev VNC..."
+    HOMELABOS_INSTALL_DIR="$INSTALL_DIR" \
     HOMELABOS_SERVICE_USER="$SERVICE_USER" \
     HOMELABOS_SERVICE_UID="$SERVICE_UID" \
     HOMELABOS_SERVICE_HOME="$(getent passwd "$SERVICE_USER" | cut -d: -f6)" \
@@ -448,8 +449,10 @@ if [[ "$DEV_VNC_VALUE" -eq 0 ]]; then
 fi
 if [[ "$DEV_VNC_VALUE" -eq 1 && "$SKIP_KIOSK" -eq 0 ]]; then
   echo ""
-  echo " Dev VNC     : ${LOCAL_IP}:5900  (no login, dev/LAN only)"
-  echo " Session as  : ${SERVICE_USER}"
+  echo " Dev VNC     : ${LOCAL_IP}:${HOMELABOS_VNC_PORT:-5900} (trusted LAN only)"
+  echo " VNC username: homelabos"
+  echo " VNC password: sudo cat $INSTALL_DIR/data/dev-vnc.password"
+  echo " Kiosk Unix account: ${SERVICE_USER} (separate from VNC)"
 fi
 echo ""
 echo " Re-run / update:"
