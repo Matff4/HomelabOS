@@ -106,11 +106,13 @@ Core stays stable; plugins move fast without breaking the kiosk.
 - [x] `GET /api/system/backup` + `scripts/backup-data.py`
 - [x] HomelabOS 1.0.x no-breaking-changes policy documented above
 
-### Phase 6 — Plugin content (next) ← **current**
+### Phase 6 — Plugin content (in progress)
 - [x] HomelabOS-Plugins repo v0.1 — catalog + **uptime** widget
 - [x] Test-only reference plugins: `demo-widget`, `demo-buttons` (momentary + toggle), `demo-app`
 - [x] GPIO Core, CPU Fan, Database Core and SmartPDU
-- [ ] PVE integration (full)
+- [x] Read-only PVE overview, node and guest widgets, and fullscreen inventory via HomelabOS Agent
+- [ ] Validate PVE telemetry against the live cluster
+- [ ] **[vPro-KVM](docs/VPRO_KVM.md)** — authenticated browser consoles for both MS-01 SE nodes at `https://<homelabos-ip>/plugins/vPro-KVM/`. Verify headless Intel AMT KVM on each node, then evaluate MeshCentral against a dedicated gateway. Require access with both PVE hosts down.
 - [ ] ESXi, fan control, and community plugins
 - **Not in core** — each plugin has its own release cycle
 
@@ -186,9 +188,7 @@ HomelabOS.closeApp()            // fullscreen apps
 
 ## Current sprint
 
-**Phase 5.5 complete** — platform contracts enforced, demo hidden, panes live, backup available.
-
-**Next: Phase 6** — real plugins in [HomelabOS-Plugins](https://github.com/Matff4/HomelabOS-Plugins) once you're ready to build content on this foundation.
+**Phase 6 is underway.** The first [PVE integration](https://github.com/Matff4/HomelabOS-Plugins/tree/master/plugins/pve) uses the read-only collector. [vPro-KVM](docs/VPRO_KVM.md) is a separate recovery project. Its first milestone is a hardware capability check on both nodes.
 
 ## Performance goals (Phase 7)
 
