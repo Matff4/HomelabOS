@@ -25,6 +25,8 @@ CapabilityBoundingSet=
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 SocketBindDeny=any
 SocketBindAllow=ipv4:tcp:4430
+# Intel AMT RMCP uses bind(0) for IPv4 UDP replies. systemd requires a positive port for ranges.
+SocketBindAllow=ipv4:udp
 MemoryMax=768M
 CPUQuota=150%
 
