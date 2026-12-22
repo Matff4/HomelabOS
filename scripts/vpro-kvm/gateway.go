@@ -14,12 +14,18 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 )
 
 //go:embed index.html
 var landing []byte
+
+//go:embed console.js
+var script []byte
+
+var nodeID = regexp.MustCompile(`^node//[a-zA-Z0-9_@$-]+$`)
 
 const entry = "/plugins/vPro-KVM/"
 const activation = "http://127.0.0.1:8000/api/plugins/vpro-kvm/generation"
@@ -65,10 +71,30 @@ func gateway(host string, network netip.Prefix, backend http.Handler) http.Handl
 			http.Redirect(w, r, entry, 308)
 			return
 		}
+		// The upstream AMT browser client opens webrelay relative to the page.
+		// Keep its cookie-based authentication and only admit TLS KVM here.
+		if r.URL.Path == entry+"webrelay.ashx" {
+			q, err := url.ParseQuery(r.URL.RawQuery)
+			if err != nil || r.Method != "GET" || !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") ||
+				len(q) != 5 || q.Get("p") != "2" || q.Get("port") != "16995" ||
+				q.Get("tls") != "1" || q.Get("serverauth") != "1" || !nodeID.MatchString(q.Get("host")) || len(q["host"]) != 1 || len(q["tls"]) != 1 || len(q["p"]) != 1 || len(q["port"]) != 1 || len(q["serverauth"]) != 1 {
+				http.Error(w, "Invalid console request", 400)
+				return
+			}
+			r.URL.Path, r.URL.RawPath = "/webrelay.ashx", ""
+			r.URL.RawQuery = url.Values{"p": {"2"}, "port": {"16995"}, "tls": {"1"}, "serverauth": {"1"}, "host": {q.Get("host")}}.Encode()
+		}
+		if r.URL.Path == entry+"console.js" {
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			w.Header().Set("Cache-Control", "no-store")
+			w.Write(script)
+			return
+		}
 		if r.URL.Path == entry {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")
-			w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src wss://"+host+"; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 			w.Header().Set("Referrer-Policy", "no-referrer")
 			w.Write(landing)
 			return

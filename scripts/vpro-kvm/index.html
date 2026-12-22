@@ -1,46 +1,91 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>vPro-KVM · HomelabOS</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>vPro KVM · HomelabOS</title>
 <style>
+:root{color-scheme:dark;--line:#343744;--muted:#a9afc2;--accent:#ffb481;--surface:#1c1e29;font:14px system-ui,sans-serif;background:#101118;color:#eff0fa}
 *{box-sizing:border-box}
-:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;color:#e5e8fd;background:#12131e}
-body{margin:0;min-height:100svh;display:grid;grid-template-rows:auto 1fr auto}
-header,footer{display:flex;align-items:center;justify-content:space-between;padding:18px 5vw;color:#acb2cd}
-header{border-bottom:1px solid #333548}
-b{color:#fab387;font-size:19px}
-small,footer{font-size:13px}
-main{width:min(920px,90%);display:grid;gap:42px;grid-template-columns:1.15fr 1fr;align-items:center;margin:auto;padding-block:54px}
-section{padding:26px;border-radius:20px;background:#1e2030;border:1px solid #373a50}
-em{display:block;color:#9acec8;font:600 12px monospace;letter-spacing:2px}
-h1{font-size:clamp(40px,7vw,68px);letter-spacing:-.05em;line-height:1.05;margin:16px 0}
-p,li{color:#bac1dd}
-a{display:inline-flex;align-items:center;gap:24px;padding:13px 20px;margin-top:12px;background:#fab387;color:#211912;font-weight:650;border-radius:10px;text-decoration:none}
-a:hover,a:focus-visible{background:#ffcca9}
-h2{font-size:18px;margin:0}
-ol{padding-left:22px;margin-bottom:0}
-li{padding-left:5px;margin-top:12px;font-size:15px}
-li::marker{font:600 14px monospace;color:#fab387}
-footer{border-top:1px solid #333548}
-@media(max-width:720px){main{grid-template-columns:1fr;padding-block:30px;gap:28px}header,footer{padding:14px 5vw}}
+body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;background:#14151e}
+[hidden]{display:none!important}
+header,footer,nav,.row,.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,footer{padding:12px 18px;background:var(--surface);border-bottom:1px solid var(--line)}
+.brand{font-weight:750;letter-spacing:-.6px;font-size:18px;margin-right:12px}
+.brand b{color:var(--accent)}
+.brand span{margin-left:10px;border-left:1px solid #474956;padding-left:12px;color:#c3c6d6;font-weight:500;letter-spacing:0;font-size:14px}
+button,select,a{font:inherit;font-weight:550;display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:8px;min-height:37px;padding:7px 12px;color:inherit;background:#292c39;border:1px solid #404353;text-decoration:none;cursor:pointer}
+a{color:var(--muted);background:none;border-color:transparent}
+button:enabled:hover,a:hover,select:enabled:hover{border-color:var(--accent);color:var(--accent)}
+button:disabled,select:disabled{opacity:.42;cursor:default}
+.primary,.primary:enabled:hover,button[aria-pressed=true]{background:var(--accent);color:#281b15;border-color:transparent}
+button.primary:enabled:hover{background:#ffca9f}
+.danger{color:#ff9999}
+select{max-width:35vw}
+nav{margin-left:auto}
+svg{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;width:18px;height:18px}
+main{container-type:size;flex:1;min-height:0;display:grid;grid-template:100%/100%;overflow:auto;background:black}
+canvas{margin:auto;touch-action:none;outline:none}
+canvas.fit{max-height:100%;max-width:100%;height:auto;width:min(100cqw,100cqh * var(--ratio,1))}
+canvas:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#empty{display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:18px;background:radial-gradient(ellipse at 50% 45%,#21233180,transparent 65%),radial-gradient(#282a38 1px,transparent 1px) 0 0/22px 22px,#11121a;min-height:250px}
+#empty svg{color:var(--accent);width:64px;height:64px;stroke-width:1.2}
+h1{font-size:clamp(21px,3vw,32px);letter-spacing:-.8px;margin:18px 0 0}
+p{line-height:1.55;color:var(--muted);max-width:49ch;margin:10px auto 22px}
+footer{font-size:12px;border-top:1px solid var(--line);color:var(--muted);gap:14px;padding-block:8px}
+#status{color:#dddfea;display:flex;align-items:center;gap:8px}
+#status:before{content:"";width:8px;height:8px;background:#888b9c;border-radius:50%}
+#status.live:before{background:#87deb3;box-shadow:0 0 10px #87deb355}
+#status.wait:before{background:var(--accent)}
+#note{margin-left:auto}
+footer button{font-size:12px;min-height:28px;padding:3px 8px}
+#keys{padding:8px;overflow:auto;max-height:45vh;border-top:1px solid var(--line)}
+.row{flex-wrap:nowrap;max-width:865px;min-width:610px;margin:4px auto;gap:4px}
+.row button{flex:1;padding:3px;min-width:0}
+.row button.wide{flex:2}
+.row button.space{flex:6}
+dialog{background:var(--surface);color:inherit;border:1px solid #454757;padding:22px;border-radius:16px;max-width:min(94vw,445px)}
+dialog::backdrop{background:#05060bc9}
+h2{font-size:19px;margin:0 0 12px}
+.actions{justify-content:flex-end}
+@media(max-width:980px){header{padding:8px;gap:6px}nav{width:100%;overflow:auto;flex-wrap:nowrap}nav button,nav a{white-space:nowrap}button,a,select{padding:6px 9px;font-size:13px}.brand{margin-right:auto}.brand span{display:none}footer{gap:7px;padding:6px}#note{display:none}}
+@media(max-height:500px){.brand,footer #info{display:none}header{flex-wrap:nowrap}nav{width:auto}#empty{min-height:175px}#empty svg{display:none}}
 </style>
-<header><b>Homelab OS</b><small>Management console</small></header>
+<script defer src="/scripts/common-0.0.1.js"></script>
+<script defer src="/scripts/amt-0.2.0.js"></script>
+<script defer src="/scripts/zlib.js"></script>
+<script defer src="/scripts/zlib-inflate.js"></script>
+<script defer src="/scripts/zlib-adler32.js"></script>
+<script defer src="/scripts/zlib-crc32.js"></script>
+<script defer src="/scripts/amt-desktop-0.0.2.js"></script>
+<script defer src="/scripts/amt-redir-ws-0.1.0.js"></script>
+<script defer src="console.js"></script>
+</head>
+<body>
+<header>
+<div class="brand">Homelab<b>OS</b><span>vPro KVM</span></div>
+<select id="host" aria-label="Managed host" disabled><option>No host</option></select>
+<button id="connect" class="primary" disabled>Connect</button>
+<nav aria-label="Console tools">
+<button id="input" disabled aria-pressed="false">View only</button>
+<button id="keyboard" disabled aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M8 15h8"/></svg>Keyboard</button>
+<button id="shortcut" disabled>Shortcuts</button>
+<button id="scale" disabled>1:1</button>
+<button id="full" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button>
+<button id="power" disabled><svg viewBox="0 0 24 24"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>Power</button>
+<a href="/" target="_blank" rel="noopener">MeshCentral ↗</a>
+</nav>
+</header>
 <main>
-<div>
-<em>INTEL AMT</em>
-<h1>vPro-KVM</h1>
-<p>Access a physical host’s display, keyboard and mouse, including during startup and firmware setup.</p>
-<a href="/">Open MeshCentral <span aria-hidden="true">→</span></a>
-</div>
-<section>
-<h2>Connect to a host</h2>
-<ol>
-<li>Sign in and complete two-factor verification.</li>
-<li>Choose the host in My Devices. Check the name before sending input.</li>
-<li>Open Desktop and connect using Intel AMT. Follow any local consent prompt.</li>
-</ol>
+<section id="empty">
+<svg viewBox="0 0 32 32"><rect x="2" y="4" width="28" height="20" rx="3"/><path d="M11 28h10m-5-4v4M9 10l4 4-4 4m7 0h6"/></svg>
+<h1 id="title">Opening console</h1>
+<p id="detail">Checking your MeshCentral session…</p>
+<div class="actions"><a id="login" href="/" target="_blank" rel="noopener" hidden>Sign in to MeshCentral ↗</a><button class="primary" id="start" hidden>Connect</button></div>
 </section>
+<canvas id="screen" class="fit" tabindex="0" aria-label="Intel AMT remote display" hidden></canvas>
 </main>
-<footer><span>HomelabOS · vPro-KVM</span><span>Pilot 0.1</span></footer>
-</html>
+<section id="keys" aria-label="On-screen keyboard" hidden></section>
+<footer><span id="status" role="status">Checking session</span><span id="info"></span><span id="resolution"></span><span id="note"></span><button id="help">No video?</button></footer>
+<dialog id="dialog"><h2 id="heading"></h2><p id="description"></p><div id="options" class="actions"></div></dialog>
+</body></html>
