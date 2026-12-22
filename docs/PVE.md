@@ -44,7 +44,7 @@ journalctl -u homelabos-agent -n 30 --no-pager
 Install **Proxmox VE** in the plugin store. Open **Edit → +** and add the desired components.
 
 - **Cluster** shows online nodes, CPU and RAM usage, running guests and available stores.
-- **Node** shows CPU, RAM, root disk and uptime. Leave the pin field blank for a switcher. To compare machines, add a copy per node and set **Pin node by name** to each exact PVE node name. Use **Dashboard Settings → pve** to edit any copy by position.
+- **Node** shows CPU, RAM, root disk and uptime. Leave the pin field blank for a switcher. To compare machines, add a copy per node and set **Pin node by name** to each exact PVE node name. Use **Edit → gear** on the individual copy to change its assignment.
 - **Guests** separates QEMU VMs and LXCs and reports stopped and other states.
 - **Proxmox VE** opens the read-only inventory. Select Nodes, Guests or Storage and use the agent selector to switch clusters.
 

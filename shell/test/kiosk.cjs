@@ -308,10 +308,9 @@ async function test(page, base) {
   await page.reload();
   await page.waitForSelector('body[data-shell-ready]');
   await page.locator('#btn-settings').click();
-  await page.getByRole('button',{name:'pve',exact:true}).click();
-  assert.equal(await page.locator('.settings-tile').count(),3);
-  await page.locator('.settings-tile').nth(1).click();
-  assert.equal(await page.locator('#widget-settings-form [name=node]').inputValue(),'pve02');
+  // Configurable widget copies only expose a gear in edit mode.
+  assert.deepEqual(await page.locator('.settings-tile').evaluateAll(buttons =>
+    buttons.map(button => button.lastChild.textContent)), ['Appearance','System','Display','Agents']);
   await page.locator('.modal-close-btn').click();
   const monitors = page.frameLocator('iframe[title="PVE Node"]');
   for(const [index,name] of names.entries()){

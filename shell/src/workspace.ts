@@ -248,20 +248,6 @@ export class Workspace {
     return this.addGridItem(component);
   }
 
-  settingsEntries() {
-    return this.layout.flatMap(item => {
-      const component = this.components.get(item.component_id);
-      if (!component?.settings?.length || component.type !== 'widget') return [];
-      const label = widgetTitle(item, component);
-      return [{
-        plugin: component.plugin_id,
-        label: `${label} · Pane ${item.pane + 1} · Row ${item.y + 1}, col ${item.x + 1}`,
-        open: () => this.modals.openWidgetSettings(label, component.settings!, item.config,
-          next => this.applyWidgetConfig(item.instance_id, next)),
-      }];
-    });
-  }
-
   async applyWidgetConfig(
     instanceId: string,
     config: Record<string, unknown>,

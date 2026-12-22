@@ -100,9 +100,11 @@ HomelabOS supports three component types. A single plugin may export more than o
 Dashboard tiles in the GridStack workspace. Users add them via **Edit → +**.
 
 - `size` / `min_size` — grid footprint (cells).
-- `settings` — optional declarative fields; the shell renders a form in **Edit → gear** and lists configured instances under **Dashboard Settings → plugin ID**. Each instance has its own saved configuration. Backend-only plugins can use an empty components array and have no widget settings tile.
+- `settings` — optional declarative fields; the shell renders a form in **Edit → gear** for each widget instance. These fields never register Dashboard Settings tiles.
 - Runs in a same-origin iframe with widget chrome (title bar, remove in edit mode).
 - See [`tests/fixtures/apps/demo-widget/`](../tests/fixtures/apps/demo-widget/) for SSE stats + manifest settings.
+
+Plugin-wide settings are a separate, optional design for a future release. For example, a SmartPDU page could set retention and a default chart range across widgets. There is currently no plugin-wide settings registration field. Backend-only plugins can use an empty components array.
 
 ### Action (`type: "action"`)
 

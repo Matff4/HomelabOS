@@ -102,43 +102,31 @@ export class Modals {
     });
   }
 
-  openSettings(config: SystemConfig, onSaved: (cfg: SystemConfig) => void,
-    entries: { plugin: string; label: string; open: () => void }[] = []): void {
-    const home = () => this.openSettings(config, onSaved, entries);
-    const menu = (title: string, back?: () => void) => {
-      this.open(`<div class="modal-backdrop"><div class="modal-card modal-wide dashboard-settings">
-        <div class="modal-header"><h2></h2>
-          ${back ? '<button class="modal-btn settings-back">Back</button>' : ''}
-          <button type="button" class="taskbar-btn modal-close-btn" data-modal-close title="Close">${icon(icons.close)}</button>
-        </div>
-        <div class="modal-body settings-tiles"></div>
-      </div></div>`);
-      this.root.querySelector('h2')!.textContent = title;
-      if (back) this.root.querySelector('.settings-back')!.addEventListener('click', back);
-      const tiles = this.root.querySelector('.settings-tiles')!;
-      return (name: string, symbol: string, open: () => void, id = '') => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'modal-btn settings-tile';
-        if (id) button.id = id;
-        button.innerHTML = icon(symbol);
-        button.append(name);
-        button.addEventListener('click', open);
-        tiles.appendChild(button);
-      };
+  openSettings(config: SystemConfig, onSaved: (cfg: SystemConfig) => void): void {
+    const home = () => this.openSettings(config, onSaved);
+    this.open(`<div class="modal-backdrop"><div class="modal-card modal-wide dashboard-settings">
+      <div class="modal-header">
+        <h2>Dashboard Settings</h2>
+        <button type="button" class="taskbar-btn modal-close-btn" data-modal-close title="Close">${icon(icons.close)}</button>
+      </div>
+      <div class="modal-body settings-tiles"></div>
+    </div></div>`);
+    const tiles = this.root.querySelector('.settings-tiles')!;
+    const tile = (name: string, symbol: string, open: () => void, id = '') => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'modal-btn settings-tile';
+      if (id) button.id = id;
+      button.innerHTML = icon(symbol);
+      button.append(name);
+      button.addEventListener('click', open);
+      tiles.appendChild(button);
     };
-    const tile = menu('Dashboard Settings');
     const section = (name: 'Appearance' | 'System' | 'Display') => this.openSettingsSection(name, config, onSaved, home);
     tile('Appearance', 'palette', () => section('Appearance'));
     tile('System', 'tune', () => section('System'));
     tile('Display', 'monitor', () => section('Display'));
     tile('Agents', 'dns', () => openAgents(this, home), 'agents-btn');
-    for (const plugin of new Set(entries.map(entry => entry.plugin))) {
-      tile(plugin, 'extension', () => {
-        const widget = menu(plugin, home);
-        for (const entry of entries.filter(e => e.plugin === plugin)) widget(entry.label, 'widgets', entry.open);
-      });
-    }
   }
 
   private openSettingsSection(name: 'Appearance' | 'System' | 'Display', config: SystemConfig,

@@ -94,7 +94,7 @@ async function boot(): Promise<void> {
         Object.assign(config, next);
         taskbar.updateConfig(next);
         workspace.updateConfig(next);
-      }, workspace.settingsEntries());
+      });
     });
     taskbar.onStore(() => {
       modals.openStore(() => {
