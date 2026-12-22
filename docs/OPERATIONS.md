@@ -14,6 +14,7 @@ Start with the [Pi installation and update commands](../README.md). On a new pan
 
 | Store entry | Install first | How to use it | First check |
 | --- | --- | --- | --- |
+| [vPro-KVM pilot](VPRO_PILOT.md) | Private MeshCentral service and fixed HTTPS gateway | Open `/plugins/vPro-KVM/` on the management HTTPS origin. It has no LCD components. | Check backend status, certificate fingerprint and sign-in separately. |
 | Uptime | None | Add **Uptime**. Set a custom title on each copy if needed. | Host uptime and CPU usage refresh from the Pi's system statistics. This measures the Pi, even when viewing from another computer. |
 | [GPIO Core](GPIO.md) | Prepare the Pi's pin and PWM configuration | Install once. Other plugins request GPIO resources through it. There is no launcher. | Inspect `/api/plugins/gpio-core/pins` for ownership. Stop conflicting pin controllers before handover. |
 | [CPU Fan](GPIO.md#operation) | GPIO Core and the PWM boot service | Add **CPU Fan**. Start in Auto and verify temperature, RPM and duty. Manual presets last until Auto or plugin restart. | A missing tach reading can trigger full duty. Check the physical fan and pin routing. Removing a tile leaves cooling active. |
@@ -39,4 +40,4 @@ journalctl -u homelabos -u homelabos-kiosk -n 60 --no-pager
 - **Before updates.** Back up configuration, layout and databases. Protect `data/agents` separately. It contains the enrollment authority and device registry and is excluded from dashboard backups. Keep agent identities and PVE secrets private. The clear-panes action removes layout data.
 - **After updates.** Check plugin versions, verify the expected tiles on each pane and wait for fresh sensor and agent timestamps. Test a sleep and wake with a nondefault history range.
 
-For contributors, see the [marketplace format](MARKETPLACE.md), [plugin author guide](PLUGIN_AUTHOR.md) and [planned web-only vPro console](VPRO_KVM.md).
+For contributors, see the [marketplace format](MARKETPLACE.md), [plugin author guide](PLUGIN_AUTHOR.md) and [web-only vPro console requirements](VPRO_KVM.md).

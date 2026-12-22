@@ -1,0 +1,32 @@
+[Unit]
+Description=HomelabOS private MeshCentral
+After=network.target
+
+[Service]
+User=hos-mesh
+Group=hos-mesh
+WorkingDirectory=/opt/hos-mesh-1.3.2
+Environment=HOME=/var/lib/hos-mesh
+Environment=PATH=/opt/hos-mesh-1.3.2/node_modules/node-linux-arm64/bin:/usr/bin:/bin
+ExecStart=/opt/hos-mesh-1.3.2/node_modules/node-linux-arm64/bin/node node_modules/meshcentral/meshcentral.js --datapath /var/lib/hos-mesh/data --filespath /var/lib/hos-mesh/files
+Restart=on-failure
+RestartSec=8
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ReadWritePaths=/var/lib/hos-mesh
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SocketBindDeny=any
+SocketBindAllow=ipv4:tcp:4430
+MemoryMax=768M
+CPUQuota=150%
+
+[Install]
+WantedBy=multi-user.target

@@ -1,10 +1,10 @@
 # vPro-KVM
 
-**Status — planned.** Web-only plugin. Evaluate MeshCentral first. Neither backend has been verified on the target hardware. This specification covers two MINISFORUM MS-01 SE nodes. The proposed marketplace ID is `vpro-kvm` to satisfy the lowercase manifest rules. The display name and public path retain `vPro-KVM`.
+**Status — [web-only pilot 0.1.0](VPRO_PILOT.md).** The MeshCentral service and HTTPS gateway have been deployed. Physical host acceptance remains open. This specification covers two MINISFORUM MS-01 SE nodes. The proposed marketplace ID is `vpro-kvm` to satisfy the lowercase manifest rules. The display name and public path retain `vPro-KVM`.
 
 ## Backend research and recommendation
 
-Trial **MeshCentral in LAN mode** on the Pi with one Intel AMT-only group per host. Use its native login and console for the first hardware test. Keep management available when both PVE machines are down. No gateway has been installed and neither host has been enrolled.
+Trial **MeshCentral in LAN mode** on the Pi with one Intel AMT-only group per host. Use its native login and console for the first hardware test. Keep management available when both PVE machines are down. Enrollment, headless testing and concurrent operation still need hardware verification.
 
 | Candidate | Evidence | Decision |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Trial **MeshCentral in LAN mode** on the Pi with one Intel AMT-only group per ho
 ### Pilot deployment
 
 - Run an isolated, version-pinned service under a dedicated account on the Pi, outside the FastAPI worker. Confirm arm64 dependency availability before enabling it. An independent management box is the fallback if the Pi cannot sustain both streams.
-- Reserve a dedicated HTTPS origin for the console. Start with the requested path as an entry redirect to the console origin, using a fixed destination and no credentials in the redirect. This avoids rewriting backend cookies, asset paths and WebSocket URLs. Use the same path throughout only if tested with a supported upstream prefix configuration. Keep a locally resolvable name and trust chain usable during cluster outages.
+- Reserve a dedicated HTTPS origin for the console. The pilot reserves the Pi’s HTTPS origin for KVM and uses the requested path as a landing page with a fixed link to the native login. This avoids rewriting backend cookies, asset paths and WebSocket URLs. Use the same path throughout only if tested with a supported upstream prefix configuration. Keep a locally resolvable name and trust chain usable during cluster outages.
 - A separately installed administrator-managed gateway should own TLS, service lifecycle and a fixed upstream. The plugin may expose health and installation state. It must never accept a user-supplied proxy destination, write privileged proxy configuration or launch arbitrary services. Block direct backend access. Disable the route and close active sockets on removal. Test this before release.
 - Use supported interfaces. Avoid copying login cookies, automating web forms or depending on undocumented internal WebSocket messages. Start with the native console after sign-in. A bespoke two-host page can follow if the selected backend supports it.
 - Treat certificate identity checks on both management and redirection, session termination, MFA, host isolation and restricted operator privileges as acceptance gates. Verify on the selected release.

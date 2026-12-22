@@ -1,0 +1,27 @@
+[Unit]
+Description=HomelabOS vPro-KVM HTTPS gateway
+Wants=network-online.target hos-mesh.service
+After=network-online.target homelabos.service hos-mesh.service
+
+[Service]
+User=hos-kvm
+Group=hos-kvm
+EnvironmentFile=/etc/hos-kvm/gateway.env
+ExecStart=/usr/local/lib/hos-kvm/gateway
+Restart=on-failure
+RestartSec=4
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=192M
+
+[Install]
+WantedBy=multi-user.target

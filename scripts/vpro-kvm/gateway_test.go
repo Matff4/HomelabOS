@@ -1,0 +1,46 @@
+package main
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"testing"
+)
+
+func TestBoundary(t *testing.T) {
+	const host = "panel.example.test"
+	const origin = "https://" + host
+	server := gateway(host, netip.MustParsePrefix("192.0.2.0/24"), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
+	for _, c := range []struct {
+		path, host, method, origin, ip string
+		ws                             bool
+		want                           int
+	}{
+		{entry, host, "GET", "", "192.0.2.1:42", false, 200},
+		{"/plugins/vPro-KVM", host, "GET", "", "192.0.2.1:42", false, 308},
+		{"/", host, "GET", "", "192.0.2.1:42", false, 204},
+		{"/", host, "GET", "", "203.0.113.1:42", false, 403},
+		{"/", "untrusted.test", "GET", "", "192.0.2.1:42", false, 403},
+		{"/", host, "POST", "", "192.0.2.1:42", false, 403},
+		{"/", host, "POST", origin, "192.0.2.1:42", false, 204},
+		{"/control.ashx", host, "GET", "https://untrusted.test", "192.0.2.1:42", true, 403},
+		{"/control.ashx", host, "GET", "", "192.0.2.1:42", true, 403},
+		{"/control.ashx", host, "GET", origin, "192.0.2.1:42", true, 204},
+	} {
+		r := httptest.NewRequest(c.method, c.path, nil)
+		r.Host = c.host
+		r.RemoteAddr = c.ip
+		if c.origin != "" {
+			r.Header.Set("Origin", c.origin)
+		}
+		if c.ws {
+			r.Header.Set("Upgrade", "websocket")
+			r.Header.Set("Connection", "Upgrade")
+		}
+		w := httptest.NewRecorder()
+		server.ServeHTTP(w, r)
+		if w.Code != c.want {
+			t.Errorf("%+v got %d", c, w.Code)
+		}
+	}
+}

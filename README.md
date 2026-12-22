@@ -2,7 +2,7 @@
 
 Touchscreen kiosk for Raspberry Pi — monitor your homelab from a dedicated panel.
 
-See the [operator guide and plugin directory](docs/OPERATIONS.md), [agent pairing and Proxmox setup](docs/PVE.md), and [web-only KVM plan](docs/VPRO_KVM.md).
+See the [operator guide and plugin directory](docs/OPERATIONS.md), [agent pairing and Proxmox setup](docs/PVE.md), and [web-only vPro-KVM pilot](docs/VPRO_PILOT.md).
 
 ## Install on fresh Raspberry Pi OS Lite (64-bit)
 
