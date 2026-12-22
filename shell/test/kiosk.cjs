@@ -19,8 +19,13 @@ async function test(page, base) {
   await page.route('https://fonts.**/*', route => route.abort());
   await page.clock.install();
   const panelActions = [];
+  let failWake = false;
   await page.route('**/api/system/display/idle', route => {
     panelActions.push(route.request().postDataJSON().action);
+    if (failWake && panelActions.at(-1) === 'wake') {
+      failWake = false;
+      return route.fulfill({json:{ok:false}});
+    }
     return route.fulfill({ json: { ok: true } });
   });
   await page.goto(base + '/?kiosk=true');
@@ -130,6 +135,10 @@ async function test(page, base) {
   await page.locator('#display-idle[data-state=sleep]').waitFor();
   await slept;
   assert.equal(panelActions.at(-1), 'sleep');
+  failWake = true;
+  await tapOverAction();
+  await page.waitForTimeout(600);
+  assert.equal(await shield.getAttribute('data-state'), 'waking');
   await tapOverAction();
   await shield.waitFor({state:'hidden'});
   assert.equal(panelActions.at(-1), 'wake');

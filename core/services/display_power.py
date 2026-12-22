@@ -63,11 +63,13 @@ class DisplayPower:
             return False
         try:
             ddc(bus, "--noverify", "setvcp", "D6", "01")
-            time.sleep(1)
-            if ddc(bus, "getvcp", "D6", "--terse").endswith(" x01"):
-                self.pending.unlink(missing_ok=True)
-                logger.info("HDMI display awake on bus %s", bus)
-                return True
+            # Let the controller finish changing modes before repeating a write.
+            for delay in (1, 2, 2):
+                time.sleep(delay)
+                if ddc(bus, "getvcp", "D6", "--terse").endswith(" x01"):
+                    self.pending.unlink(missing_ok=True)
+                    logger.info("HDMI display awake on bus %s", bus)
+                    return True
         except (OSError, subprocess.SubprocessError) as exc:
             logger.warning("DDC wake failed, will retry: %s", exc)
         return False

@@ -96,6 +96,16 @@ def test_interrupted_sleep_and_failed_wake_retry(panel):
     assert not manager.pending.exists()
 
 
+def test_slow_wake_polls_before_resending(panel):
+    manager, mock = panel
+    manager.pending.touch()
+    mock.side_effect = ["", "VCP D6 SNC x02", "VCP D6 SNC x01"]
+    assert manager.transition("wake")
+    assert mock.call_count == 3
+    assert mock.call_args_list[1] == mock.call_args_list[2]
+    assert not manager.pending.exists()
+
+
 def test_uncertain_write_triggers_direct_wake(panel):
     manager, mock = panel
     mock.side_effect = ["VCP D6 SNC x01", subprocess.TimeoutExpired("ddcutil", 6), "", "VCP D6 SNC x01"]

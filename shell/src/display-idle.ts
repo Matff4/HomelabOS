@@ -16,6 +16,7 @@ export function startDisplayIdle(config: SystemConfig): (settings: IdleSettings)
   let releaseTimer = 0;
   let lease = 0;
   let waking = false;
+  let hardwareSleep = false;
   let lastInput = 0;
   let pending = Promise.resolve(false);
 
@@ -42,6 +43,7 @@ export function startDisplayIdle(config: SystemConfig): (settings: IdleSettings)
     if (!shield.open) shield.showModal();
     if (state === 'sleep' && local) {
       void panel('sleep').then(ok => {
+        hardwareSleep = ok;
         if (!ok || shield.dataset.state !== 'sleep') return;
         lease = window.setInterval(() => {
           void panel('renew').then(renewed => {
@@ -86,10 +88,11 @@ export function startDisplayIdle(config: SystemConfig): (settings: IdleSettings)
     shield.style.opacity = '0';
     if (sleeping && local) {
       // Keep input shielded during retries if the panel is slow to answer.
-      for (let attempt = 0; attempt < 3; attempt++) {
-        if (await panel('wake')) break;
-        await new Promise(resolve => window.setTimeout(resolve, 1500));
+      // After a confirmed hardware sleep, never expose controls on a dark panel.
+      while (!(await panel('wake')) && hardwareSleep) {
+        await new Promise(resolve => window.setTimeout(resolve, 2000));
       }
+      hardwareSleep = false;
     }
     waking = false;
     release();
