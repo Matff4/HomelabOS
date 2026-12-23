@@ -69,6 +69,8 @@ class PluginManifest(BaseModel):
     requires: ManifestRequires | None = None
     dependencies: list[str] | None = None
     backend: str | None = Field(default=None, description="Python entry module, e.g. main.py")
+    credentials: bool = False
+    settings_page: str | None = Field(default=None, pattern=r"^src/[a-zA-Z0-9_-]+\.html$")
     components: list[ManifestComponent]
 
     @model_validator(mode="after")

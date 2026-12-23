@@ -12,6 +12,8 @@ from types import ModuleType
 
 from fastapi import APIRouter, HTTPException
 
+from core.services.credentials import CredentialStore
+from core.settings import settings
 from core.constants import HIDDEN_BUNDLED_PLUGINS
 from core.models.manifest import PluginManifest
 from core.plugins.compatibility import assess_plugin_compatibility
@@ -135,6 +137,8 @@ class PluginManager:
                     raise ValueError("Backend must define an APIRouter named router")
                 if hasattr(module, "setup"):
                     services = {}
+                    if manifest.credentials:
+                        services["@credentials"] = CredentialStore(settings.data_dir, key)
                     for dep in manifest.dependencies or []:
                         provider = self._modules.get(dep)
                         if hasattr(provider, "service_for"):

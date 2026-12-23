@@ -145,14 +145,16 @@ def test_boot_dependency_order_and_shutdown(data_dir, apps_dir, monkeypatch):
     monkeypatch.setattr(settings, "mock_hal", True)
     reset_runtime()
     try:
-        with TestClient(create_app()) as client:
+        with TestClient(create_app(), base_url=f"http://127.0.0.1:{settings.port}",
+                        client=("127.0.0.1", 41560)) as client:
             assert install(client, "gpio-core").is_success
             assert install(client, "cpu-fan").is_success
             first = sys.modules["homelabos.plugins.cpu-fan"].fan
         assert not first.worker.is_alive()
         assert not get_hal(mock=True).allocations()
         # cpu-fan sorts before gpio-core on disk.
-        with TestClient(create_app()) as client:
+        with TestClient(create_app(), base_url=f"http://127.0.0.1:{settings.port}",
+                        client=("127.0.0.1", 41560)) as client:
             assert client.get("/api/plugins/cpu-fan/status").is_success
             assert len(get_hal(mock=True).allocations()) == 2
         assert not get_hal(mock=True).allocations()

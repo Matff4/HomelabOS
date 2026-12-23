@@ -1,5 +1,7 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
+
+from core.console import console
 
 from core.models.api import ComponentInfo, PluginHealth, PluginInstallRequest, PluginSummary
 from core.plugins.installer import (
@@ -27,6 +29,25 @@ def _paths():
     return settings.apps_dir, settings.plugins_dir
 
 
+@router.get("/api/plugin-settings", dependencies=[Depends(console)])
+async def plugin_settings() -> list[dict]:
+    return [{"id": key, "name": item.manifest.name,
+             "url": f"/apps/{key}/{item.manifest.settings_page}"}
+            for key, item in sorted(_manager().plugins.items())
+            if item.enabled and item.manifest.settings_page]
+
+
+def local_install(request: Request):
+    # Package changes execute Python with access to the service account.
+    if settings.dev:
+        return
+    host = f"127.0.0.1:{settings.port}"
+    if (not request.client or request.client.host != "127.0.0.1"
+            or request.headers.get("host") != host
+            or request.headers.get("origin") not in (None, "http://" + host)):
+        raise HTTPException(403, "Manage plugins on the kiosk or via a local SSH tunnel")
+
+
 @router.get("/api/components")
 async def list_components() -> list[ComponentInfo]:
     return [ComponentInfo.model_validate(row) for row in _manager().components()]
@@ -42,7 +63,7 @@ async def plugin_health(plugin_id: str) -> PluginHealth:
     return PluginHealth.model_validate(_manager().health(plugin_id))
 
 
-@router.post("/api/plugins/install")
+@router.post("/api/plugins/install", dependencies=[Depends(local_install)])
 async def install_plugin(body: PluginInstallRequest) -> dict:
     bundled_dir, user_dir = _paths()
     try:
@@ -58,7 +79,7 @@ async def install_plugin(body: PluginInstallRequest) -> dict:
     }
 
 
-@router.post("/api/plugins/{plugin_id}/update")
+@router.post("/api/plugins/{plugin_id}/update", dependencies=[Depends(local_install)])
 async def update_plugin(plugin_id: str, body: PluginInstallRequest) -> dict:
     bundled_dir, user_dir = _paths()
     try:
@@ -80,7 +101,7 @@ async def update_plugin(plugin_id: str, body: PluginInstallRequest) -> dict:
     }
 
 
-@router.delete("/api/plugins/{plugin_id}")
+@router.delete("/api/plugins/{plugin_id}", dependencies=[Depends(local_install)])
 async def delete_plugin(plugin_id: str) -> dict:
     bundled_dir, user_dir = _paths()
     try:

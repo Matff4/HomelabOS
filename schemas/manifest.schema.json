@@ -294,6 +294,24 @@
       "description": "Python entry module, e.g. main.py",
       "title": "Backend"
     },
+    "credentials": {
+      "default": false,
+      "title": "Credentials",
+      "type": "boolean"
+    },
+    "settings_page": {
+      "anyOf": [
+        {
+          "pattern": "^src/[a-zA-Z0-9_-]+\\.html$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Settings Page"
+    },
     "components": {
       "items": {
         "$ref": "#/$defs/ManifestComponent"

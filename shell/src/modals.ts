@@ -3,7 +3,6 @@ import { applyTheme, saveConfig } from './api';
 import { bindAddDrawer, renderAddDrawer, type AddDrawerHandlers } from './add-drawer';
 import { selectOptions } from './format';
 import { icon, icons } from './icons';
-import { openAgents } from './agents';
 import { openPluginStore } from './store-modal';
 import { showToast } from './toast';
 import { readWidgetSettingsForm, renderWidgetSettingsForm } from './widget-settings';
@@ -126,7 +125,24 @@ export class Modals {
     tile('Appearance', 'palette', () => section('Appearance'));
     tile('System', 'tune', () => section('System'));
     tile('Display', 'monitor', () => section('Display'));
-    tile('Agents', 'dns', () => openAgents(this, home), 'agents-btn');
+    void fetch('/api/plugin-settings', { headers: { 'X-HomelabOS': 'console' } })
+      .then(async res => res.ok ? await res.json() : [])
+      .then((pages: Array<{id: string; name: string; url: string}>) => {
+        if (!tiles.isConnected) return;
+        for (const page of pages) {
+          tile(page.name, 'extension', () => {
+            this.open(`<div class="modal-backdrop"><section class="modal-card modal-wide dashboard-settings">
+              <div class="modal-header"><h2></h2><button class="modal-btn settings-back">Back</button></div>
+              <iframe class="plugin-settings" sandbox="allow-scripts allow-same-origin allow-forms allow-modals"></iframe>
+            </section></div>`);
+            this.root.querySelector('h2')!.textContent = page.name;
+            this.root.querySelector('button')!.onclick = home;
+            const frame = this.root.querySelector('iframe')!;
+            frame.title = page.name + ' settings';
+            frame.src = page.url + '?' + new URLSearchParams({theme: config.theme, accent: config.accentColor});
+          }, page.id + '-btn');
+        }
+      }).catch(() => showToast('Plugin settings unavailable', 'error'));
   }
 
   private openSettingsSection(name: 'Appearance' | 'System' | 'Display', config: SystemConfig,

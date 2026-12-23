@@ -71,7 +71,7 @@ async function test(page, base) {
     assert(await page.locator('.workspace-viewport').isVisible());
   }
   await page.locator('#btn-store').click();
-  for (const id of ['gpio-core','cpu-fan','database-core','smart-pdu','pve']) {
+  for (const id of ['gpio-core','cpu-fan','database-core','smart-pdu','pve','agents']) {
     await page.locator('[data-action=install][data-id="' + id + '"]').click();
     await page.locator('#modal-confirm').click();
     await page.locator('[data-action=installed][data-id="' + id + '"]').waitFor();
@@ -224,12 +224,25 @@ async function test(page, base) {
   assert.equal(await page.locator('.store-installed-remove[data-id=cpu-fan]').count(), 0);
   await page.locator('.store-modal .modal-close-btn').click();
   await page.locator('#btn-settings').click();
+  await page.locator('#pve-btn').click();
+  const connection = page.frameLocator('iframe.plugin-settings');
+  await connection.getByText('Connect a Proxmox VE cluster').waitFor();
+  await connection.locator('[name=url]').fill('http://invalid.local');
+  await connection.locator('[name=token_id]').fill('monitor@pve!test');
+  await connection.locator('[name=secret]').fill('test-only');
+  await connection.getByText('Test & save').click();
+  await connection.getByText(/Check the HTTPS origin/).waitFor();
+  assert.equal(await connection.locator('[name=secret]').inputValue(),'');
+  await page.locator('.settings-back').click();
   await page.locator('#agents-btn').click();
-  await page.locator('#agent-create').tap();
-  await page.locator('#agent-invite input').waitFor();
-  assert.equal((await page.locator('#agent-invite input').inputValue()).length,64);
-  await page.locator('#agent-cancel').tap();
-  await page.locator('#agent-invite').waitFor({state:'hidden'});
+  const agents = page.frameLocator('iframe.plugin-settings');
+  await agents.locator('#agent-create').tap();
+  const code = agents.locator('#agent-invite input');
+  await code.waitFor();
+  assert.equal((await code.inputValue()).length,64);
+  await agents.locator('#agent-cancel').tap();
+  await agents.locator('#agent-invite').waitFor({state:'hidden'});
+  assert((await page.request.delete(base+'/api/plugins/agents')).ok());
   let network='ok', missed=0;
   await page.route('**/api/plugins/pve/status', route => {
     if(network==='fail'){missed++; return route.abort();}
@@ -327,9 +340,10 @@ async function test(page, base) {
   await page.reload();
   await page.waitForSelector('body[data-shell-ready]');
   await page.locator('#btn-settings').click();
-  // Configurable widget copies only expose a gear in edit mode.
+  // Only explicitly declared plugin pages appear. Removing Agents also removes its tile.
+  await page.locator('#pve-btn').waitFor();
   assert.deepEqual(await page.locator('.settings-tile').evaluateAll(buttons =>
-    buttons.map(button => button.lastChild.textContent)), ['Appearance','System','Display','Agents']);
+    buttons.map(button => button.lastChild.textContent)), ['Appearance','System','Display','Proxmox VE']);
   await page.locator('.modal-close-btn').click();
   const monitors = page.frameLocator('iframe[title="PVE Node"]');
   for(const [index,name] of names.entries()){

@@ -21,6 +21,8 @@ from core.models.manifest import PluginManifest
 from core.models.registry import RegistryEntry
 from core.plugins.loader import get_plugin_manager
 from core.plugins.compatibility import core_meets_requirement
+from core.services.credentials import CredentialStore
+from core.settings import settings
 from core.services.layout_cleanup import component_ids_for_plugin, remove_layout_items_for_components
 from core.services.marketplace import local_package
 from core.storage import config_store
@@ -142,7 +144,7 @@ def install_plugin(
             dep = manager.plugins.get(dependency)
             if not dep or not dep.enabled or dependency == key:
                 raise PluginInstallError(f"Install or repair {dependency} first", 409)
-        for relative in [manifest.backend, *(item.entry for item in manifest.components)]:
+        for relative in [manifest.backend, manifest.settings_page, *(item.entry for item in manifest.components)]:
             if relative and not (plugin_root / relative).is_file():
                 raise PluginInstallError(f"Missing package file: {relative}")
 
@@ -201,6 +203,7 @@ def remove_installed_plugin(plugin_id: str, *, bundled_dir: Path, user_dir: Path
     finally:
         manager.discover()
         manager.warm_backend_cache()
+    CredentialStore(settings.data_dir, plugin_id).clear()
     remove_layout_items_for_components(component_ids)
     if component_ids:
         config = config_store().read()

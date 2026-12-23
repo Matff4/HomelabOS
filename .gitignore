@@ -20,6 +20,7 @@ data/*.json
 data/plugins/
 data/databases/
 data/agents/
+data/credentials/
 data/.display-wake-pending
 !data/.gitkeep
 

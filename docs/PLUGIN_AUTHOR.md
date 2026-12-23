@@ -104,7 +104,13 @@ Dashboard tiles in the GridStack workspace. Users add them via **Edit → +**.
 - Runs in a same-origin iframe with widget chrome (title bar, remove in edit mode).
 - See [`tests/fixtures/apps/demo-widget/`](../tests/fixtures/apps/demo-widget/) for SSE stats + manifest settings.
 
-Plugin-wide settings are a separate, optional design for a future release. For example, a SmartPDU page could set retention and a default chart range across widgets. There is currently no plugin-wide settings registration field. Backend-only plugins can use an empty components array.
+### Backend credentials and plugin-wide settings (core 1.5+)
+
+Set `requires.core` to `1.5.0` or later. Declare `"settings_page": "src/settings.html"` to opt into one Dashboard Settings tile per installed plugin. This iframe receives theme and accent query parameters. Include the SDK. No widget is necessary. For an example see Proxmox VE 2 or Agents.
+
+Declare `"credentials": true` to receive `services["@credentials"]` in backend `setup(services)`. The loader binds the plugin ID. Use `read()` for a dictionary or None, `write(mapping)` to atomically replace it after testing, and `clear()` to forget it. Uninstall clears the record. Update preserves it. See [storage and trust limits](PVE.md).
+
+Protect sensitive routes with `Depends(console)` from `core.console`. Use same-origin requests with header `X-HomelabOS: console`. Mutations require the matching loopback Origin. Never put secrets in widget settings, URLs, logs or API responses. Handle input validation privately so error messages cannot echo a token.
 
 ### Action (`type: "action"`)
 

@@ -2,7 +2,7 @@
 
 Touchscreen kiosk for Raspberry Pi — monitor your homelab from a dedicated panel.
 
-See the [operator guide and plugin directory](docs/OPERATIONS.md), [agent pairing and Proxmox setup](docs/PVE.md), and [web-only vPro-KVM pilot](docs/VPRO_PILOT.md).
+See the [operator guide and plugin directory](docs/OPERATIONS.md), [Proxmox setup and optional agent pairing](docs/PVE.md), and [web-only vPro-KVM pilot](docs/VPRO_PILOT.md).
 
 ## Install on fresh Raspberry Pi OS Lite (64-bit)
 
@@ -29,11 +29,11 @@ homelabos-update --dev-vnc      # mirror kiosk display via VNC (development)
 homelabos-update --no-dev-vnc   # remove VNC
 ```
 
-## Agents and Proxmox VE
+## Proxmox VE and optional collectors
 
-Pair one [HomelabOS Agent](https://github.com/Matff4/HomelabOS-Agent) in a management LXC or VM through **Dashboard Settings → Agents**. The Pi accepts outbound agent connections on TCP 8443 (HOMELABOS_AGENT_PORT). Only allow trusted agent hosts to reach this port. Keep the existing dashboard and VNC on a trusted administration network. The kiosk and installed plugins are trusted code. Enrollment and PVE views require the loopback console or a local SSH tunnel.
+Install **Proxmox VE 2** with core 1.5 or later. Open **Dashboard Settings → Proxmox VE** on the kiosk or via a loopback SSH tunnel. The plugin reads one cluster directly over HTTPS. Existing node pins are preserved. An upgrade from 1.x requires entering the token on the Pi. See [connection and migration](docs/PVE.md).
 
-The Proxmox VE marketplace package includes cluster, node and guest widgets plus a fullscreen inventory. The agent stores the PVE token. Core holds recent snapshots in memory. Devices become offline after 60 seconds without reports. Revocation removes access and the latest report. The authority, TLS keys and device registry under data/agents are excluded from dashboard backups. Protect them separately or re-pair after recovery. Keep the system clocks synchronized. Set AGENT_BIN to a native built agent to include the TLS interoperability test in pytest.
+Install **Agents** separately only to accept collector connections. This adds the Agents settings tile and TCP 8443 listener. Keep dashboard and VNC on a trusted administration network. Use the kiosk or SSH tunnel to change installed plugins. Installed backend code has the privileges of the Pi service account.
 
 ## Display sleep
 

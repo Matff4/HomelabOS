@@ -1220,19 +1220,7 @@ body.app-open .workspace-viewport {
   border-color: rgba(137, 180, 250, 0.35);
 }
 
-#agents [hidden] { display: none; }
-#agent-status { margin-top: 0; }
-#agent-invite input {
-  width: 100%; padding: 10px 6px; border: 1px solid var(--border);
-  background: var(--surface); color: var(--accent); font: 16px monospace;
-}
-.agent-row {
-  display: flex; justify-content: space-between; gap: 12px; align-items: center;
-  border-top: 1px solid var(--border); padding-block: 10px; overflow-wrap: anywhere;
-}
-.agent-row span { margin-left: 12px; font-size: 14px; }
-.agent-row small { display: block; color: var(--muted); margin-top: 5px; }
-.agent-online { color: var(--accent); }
+.plugin-settings { display: block; width: 100%; height: min(390px, 72vh); border: none; }
 
 .dashboard-settings .setting-row[hidden] { display: none; }
 .dashboard-settings .settings-back { margin-left: auto; }

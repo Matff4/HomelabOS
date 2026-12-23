@@ -1,63 +1,36 @@
-# Pair an agent and display Proxmox VE
+# Direct Proxmox VE monitoring
 
-One collector in an unprivileged management LXC or VM can report an entire cluster. The collector reads the PVE HTTPS API and sends snapshots to the Pi. Neither the Pi nor the guests need a host SSH key. If the collector's host stops, reporting stops too.
+## Connect or migrate
 
-## 1. Install and pair without a PVE token
+1. Install core 1.5+ and update **Proxmox VE** in place to 2.x. Keep your layout and existing node pins. Version 1.x required the old core agent API. The new plugin monitors one cluster directly. It ignores old agent ID filters. No token is copied automatically.
+2. Use the kiosk or run `ssh -N -L 127.0.0.1:8000:127.0.0.1:8000 USER@PI` and open [the forwarded console](http://127.0.0.1:8000/). Use this exact loopback address. Keep the token out of chat, URLs, shell history and plain LAN HTTP.
+3. In PVE create a dedicated read-only account and privilege-separated token. Grant both the account and token propagated Sys.Audit, VM.Audit and Datastore.Audit on the intended paths. No SSH or power rights are needed.
+4. Open **Dashboard Settings → Proxmox VE**. Enter a cluster label, the HTTPS origin (for example `https://pve.example.net:8006`), token ID such as `homelabos@pve!monitor` and the secret alone. The Pi must trust the certificate and the hostname must match. Use a trusted reverse proxy or install a verified private CA in the Pi trust store. Redirects are rejected.
+5. Choose **Test & save**. The Pi reads `/api2/json/cluster/resources` and requires at least one visible node before replacing the encrypted record. Check reported node and guest counts, usage gauges and inventory. Partial access can leave gauges empty even when authentication succeeds.
+6. After confirming direct readings, stop a dedicated legacy collector with `systemctl disable --now homelabos-agent` inside its LXC if no longer needed. Do not revoke a token reused by the new plugin. Remove redundant secret copies securely when retiring the collector.
 
-1. Prepare Debian with a stable address, working DNS and synchronized clocks. Allow the collector to reach the Pi on TCP 8443 and your PVE HTTPS endpoint on its configured port. Use the [Agent installation commands](https://github.com/Matff4/HomelabOS-Agent#prepare-a-debian-lxc) inside the container. Verify the archive checksums.
-2. Set `/etc/homelabos-agent/agent.json` to a JSON object such as the one below. Replace the hostname with a reachable address. Keep the name between 1 and 64 bytes.
+## Dashboard
 
-```json
-{"name":"Rack collector","core":"panel.example.lan:8443"}
-```
-
-3. Open **Dashboard Settings → Agents → Pair agent** on the kiosk. For a workstation, use an authorized SSH account to forward the local dashboard and open [the forwarded console](http://127.0.0.1:8000/).
-
-```sh
-ssh -N -L 127.0.0.1:8000:127.0.0.1:8000 USER@PI
-```
-
-4. In the container, run the following as root. Paste the one-use code at the pairing prompt within five minutes. Keep it out of shell history. Confirm the first report is accepted and verify the last report in **Agents**.
-
-```sh
-runuser -u homelabos-agent -- /usr/local/bin/homelabos-agent pair
-runuser -u homelabos-agent -- /usr/local/bin/homelabos-agent once
-systemctl enable --now homelabos-agent
-```
-
-## 2. Grant read-only access
-
-Follow [Add Proxmox VE](https://github.com/Matff4/HomelabOS-Agent#add-proxmox-ve) for the full JSON and file permissions. Use a dedicated account and privilege-separated API token. Grant **both** principals the appropriate propagated Sys.Audit, VM.Audit and Datastore.Audit permissions on the monitored paths. Limit scope to the resources you intend to display.
-
-Use a trusted HTTPS name, including the port if required. Omit `ca_file` for a publicly trusted endpoint. For a private CA, supply its verified public certificate and a matching hostname. Keep only the token secret in `pve.token` on the collector. Set the token ID separately in JSON. Do not copy the token to the Pi.
-
-Run `once` again, restart the service and check the report on the kiosk. A report accepted by core can still carry a PVE error.
-
-```sh
-runuser -u homelabos-agent -- /usr/local/bin/homelabos-agent once
-systemctl restart homelabos-agent
-journalctl -u homelabos-agent -n 30 --no-pager
-```
-
-## 3. Build the dashboard
-
-Install **Proxmox VE** in the plugin store. Open **Edit → +** and add the desired components.
+Use **Edit → +** to add components.
 
 - **Cluster** shows online nodes, CPU and RAM usage, running guests and available stores.
 - **Node** shows CPU, RAM, root disk and uptime. Leave the pin field blank for a switcher. To compare machines, add a copy per node and set **Pin node by name** to each exact PVE node name. Use **Edit → gear** on the individual copy to change its assignment.
 - **Guests** separates QEMU VMs and LXCs and reports stopped and other states.
-- **Proxmox VE** opens the read-only inventory. Select Nodes, Guests or Storage and use the agent selector to switch clusters.
+- **Proxmox VE** opens the read-only inventory. Select Nodes, Guests or Storage. Polling is shared by all tiles and runs every 15 seconds.
 
-When several PVE collectors are paired, set a unique **Agent ID prefix** in each widget. Copy the prefix shown in Agents. This selects the collector independently of the node pin.
+## Storage and trust
+
+The Pi stores encrypted records and a local key under `data/credentials/` with owner-only permissions. Both are excluded from standard backups. Keep a separate protected backup or re-enter credentials after restore. A local key protects against accidental exposure of an individual record. Anyone controlling the service account, root, or installed Python plugins can access these secrets. Review plugins before installing. The local console is trusted. Use **Forget connection** to remove a saved record. This does not revoke the token upstream.
+
+## Optional Agents plugin
+
+Install **Agents** only when a collector is required. Restrict its listener to trusted collectors on TCP 8443 (HOMELABOS_AGENT_PORT). Use **Dashboard Settings → Agents** to pair, view last report times or revoke. Follow the [collector guide](https://github.com/Matff4/HomelabOS-Agent#pair). The plugin reuses the CA and registry in `data/agents`, excluded from normal backups. Uninstall closes the listener and removes the settings tile while preserving enrollment files for reuse. Direct PVE works independently. Set AGENT_BIN to a native collector build to include the TLS interoperability test in pytest.
 
 ## Troubleshooting
 
 | Symptom | Check |
 | --- | --- |
-| Check agent.json and name | Validate JSON locally, including commas and quotes. Check that the service account can read both files. Avoid publishing the configuration or identity. |
 | Nodes visible with empty gauges or no guests | Check effective permissions and propagation for the account and its token. Verify that the API endpoint belongs to the intended cluster. |
 | View on kiosk | Use the Pi console or SSH tunnel. The plugin clears displayed data on authorization failure. |
 | Stale data | The browser missed consecutive core requests. The last visible snapshot is historical. Check core reachability. It clears the notice on the next valid response. |
-| Agent offline | Core has received no fresh reports for 60 seconds. Check the LXC service, clock and route to 8443. A reachable collector can separately report a PVE connection error. |
-
-To retire a collector, revoke it in **Agents**, stop its service and retire its PVE token. Revocation removes its latest report. Follow [re-pairing instructions](https://github.com/Matff4/HomelabOS-Agent#pair) before reusing a revoked collector.
+| Stale PVE response | Check connectivity and TLS. Transient errors retain the last reading for up to 60 seconds. HTTP 401 and 403 clear it immediately. |
