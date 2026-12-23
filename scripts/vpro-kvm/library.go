@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -44,6 +43,11 @@ func (a *consoleAPI) inventory() ([]imageInfo, int64, error) {
 func (a *consoleAPI) iso(w http.ResponseWriter, r *http.Request, s *session, action string) {
 	if a.library == "" {
 		w.WriteHeader(503)
+		return
+	}
+	switch action {
+	case "iso-attach", "iso-detach", "iso-extend", "iso-status":
+		a.manageDisc(w, r, s, action)
 		return
 	}
 	if action == "iso-list" {
@@ -124,24 +128,15 @@ func (a *consoleAPI) iso(w http.ResponseWriter, r *http.Request, s *session, act
 			return
 		}
 		w.WriteHeader(204)
-	case "iso-read":
-		f, err := os.Open(path)
-		if err != nil {
-			w.WriteHeader(404)
-			return
-		}
-		defer f.Close()
-		info, err := f.Stat()
-		if err != nil || !info.Mode().IsRegular() || info.Size() >= maxImage {
-			w.WriteHeader(400)
-			return
-		}
-		w.Header().Set("Content-Type", "application/octet-stream")
-		w.Header().Set("Content-Disposition", "attachment")
-		stop := context.AfterFunc(s.ctx, func() { f.Close() })
-		defer stop()
-		http.ServeContent(w, r, name, info.ModTime(), f)
 	case "iso-delete":
+		a.mounts.Lock()
+		defer a.mounts.Unlock()
+		for _, d := range a.mounts.jobs {
+			if d.Name == name {
+				w.WriteHeader(409)
+				return
+			}
+		}
 		if err := os.Remove(path); err != nil {
 			w.WriteHeader(404)
 			return

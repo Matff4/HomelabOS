@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	_ "embed"
 	"encoding/hex"
+	"encoding/json"
 	"io"
 	"log"
 	"net"
@@ -81,6 +82,26 @@ func gateway(host string, network netip.Prefix, backend http.Handler) http.Handl
 			backend.ServeHTTP(w, r)
 			return
 		}
+		if r.URL.Path == entry+"appearance" {
+			res, err := local.Get("http://127.0.0.1:8000/api/config")
+			if err != nil {
+				w.WriteHeader(503)
+				return
+			}
+			defer res.Body.Close()
+			var theme struct {
+				Theme  string `json:"theme"`
+				Accent string `json:"accentColor"`
+			}
+			palette := map[string]string{"blue": "#89b4fa", "green": "#a6e3a1", "purple": "#cba6f7", "red": "#f38ba8", "orange": "#fab387", "yellow": "#f9e2af"}
+			if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 65536)).Decode(&theme) != nil || palette[theme.Accent] == "" {
+				w.WriteHeader(503)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(object{"light": theme.Theme == "light", "accent": palette[theme.Accent]})
+			return
+		}
 		if r.URL.Path == entry+"console.js" {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -97,7 +118,7 @@ func gateway(host string, network netip.Prefix, backend http.Handler) http.Handl
 			return
 		}
 		switch strings.TrimPrefix(r.URL.Path, entry) {
-		case "common-0.0.1.js", "amt-0.2.0.js", "zlib.js", "zlib-inflate.js", "zlib-adler32.js", "zlib-crc32.js", "amt-desktop-0.0.2.js", "amt-redir-ws-0.1.0.js", "amt-ider-ws-0.0.1.js", "xterm.js", "xterm-addon-fit.js", "xterm.css":
+		case "common-0.0.1.js", "amt-0.2.0.js", "zlib.js", "zlib-inflate.js", "zlib-adler32.js", "zlib-crc32.js", "amt-desktop-0.0.2.js", "amt-redir-ws-0.1.0.js", "xterm.js", "xterm-addon-fit.js", "xterm.css":
 			name := strings.TrimPrefix(r.URL.Path, entry)
 			folder, kind := "scripts/", "javascript"
 			if name == "xterm.css" {

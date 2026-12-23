@@ -29,6 +29,7 @@ type consoleAPI struct {
 	address  string
 	network  netip.Prefix
 	sessions sync.Map
+	mounts   mounts
 	library  string
 	upload   sync.Mutex
 }

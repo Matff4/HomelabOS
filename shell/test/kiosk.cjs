@@ -34,6 +34,17 @@ async function test(page, base) {
   assert.equal(await cursor(page.locator('#btn-edit')), 'none');
   assert.equal(await cursor(frame.locator('body')), 'none');
   await page.locator('.widget-unavailable-body').waitFor();
+  const cdp = await page.context().newCDPSession(page);
+  async function swipe(from,to,end='touchEnd',y=350) {
+    for(const [type,x] of [['touchStart',from],['touchMove',(from+to)/2],['touchMove',to],[end,null]]) {
+      await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x===null ? [] : [{x,y}]});
+    }
+    await page.waitForTimeout(330);
+    return page.locator('.workspace-pane').evaluateAll(panes=>panes.findIndex(el=>el.classList.contains('pane-active')));
+  }
+  assert.equal(await swipe(950,300),1,'left advances');
+  assert.equal(await swipe(300,950,'touchCancel'),1,'cancel stays');
+  assert.equal(await swipe(300,950),0,'right returns');
   const close = page.locator('#btn-app-close');
   for (const method of ['taskbar', 'sdk', 'taskbar']) {
     await page.locator('.grid-launcher-app .grid-launcher-hit').click();
@@ -72,6 +83,13 @@ async function test(page, base) {
   const fan = page.frameLocator('iframe[title="CPU Fan"]');
   await fan.locator('#controls').waitFor();
   await page.locator('#btn-edit').click();
+  await page.locator('#btn-settings').click();
+  await page.locator('.settings-tile').filter({hasText:'Appearance'}).click();
+  await page.selectOption('#settings-form [name=theme]','light');
+  await page.selectOption('#settings-form [name=accentColor]','green');
+  await page.locator('button[form=settings-form]').click();
+  await fan.locator('html.light').waitFor();
+  assert.equal(await fan.locator('html').evaluate(el=>el.style.getPropertyValue('--accent')),'#a6e3a1');
   const button = fan.getByRole('button', {name:'75%'});
   await button.click();
   await fan.locator('button[aria-pressed=true]').filter({hasText:'75%'}).waitFor();
@@ -100,6 +118,7 @@ async function test(page, base) {
   await page.waitForSelector('body[data-shell-ready]');
   const rack = page.frameLocator('iframe[title="Rack Power"]');
   await rack.getByText('81.3', {exact:true}).waitFor();
+  assert.equal(await rack.locator('html.light').evaluate(el=>el.style.getPropertyValue('--accent')),'#a6e3a1');
   const history = page.frameLocator('iframe[title="Power History"]');
   await history.getByText(/Peak 85/).waitFor();
   await history.getByRole('button',{name:'24h'}).click();
@@ -316,6 +335,7 @@ async function test(page, base) {
   for(const [index,name] of names.entries()){
     const monitor = monitors.nth(index);
     await monitor.getByText(name,{exact:true}).waitFor();
+    assert.equal(await monitor.locator('html.light').evaluate(el=>el.style.getPropertyValue('--accent')),'#a6e3a1');
     assert.equal(await monitor.locator('svg').count(),3);
     await monitor.getByRole('img',{name:['CPU 25%','CPU 51%','CPU —'][index]}).waitFor();
   }
@@ -335,7 +355,7 @@ async function test(page, base) {
 
 async function main() {
   const data = mkdtempSync(join(tmpdir(), 'homelabos-e2e-'));
-  const config = { marketplaceUrl: pathToFileURL(join(root, 'marketplace/index.json')).href };
+  const config = { paneCount:3, marketplaceUrl: pathToFileURL(join(root, 'marketplace/index.json')).href };
   writeFileSync(join(data, 'config.json'), JSON.stringify(config));
   writeFileSync(join(data, 'layout.json'), JSON.stringify([
     { instance_id: 'missing', component_id: 'offline_plugin', pane:0, x:9, y:0, w:1, h:1 },

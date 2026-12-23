@@ -46,7 +46,20 @@ function dispatch(channel: string, data: unknown): void {
   subscriptions.get(channel)?.forEach((callback) => callback(data));
 }
 
+function applyAppearance(theme: unknown, accent: unknown): void {
+  const root = document.documentElement;
+  defaultPlatform.theme = theme === 'light' ? 'light' : 'dark';
+  defaultPlatform.accent = typeof accent === 'string' && /^#[0-9a-f]{6}$/i.test(accent)
+    ? accent : defaultPlatform.accent;
+  root.classList.toggle('light', defaultPlatform.theme === 'light');
+  root.style.colorScheme = defaultPlatform.theme;
+  root.style.setProperty('--accent', defaultPlatform.accent);
+  root.style.setProperty('--accent-ink', defaultPlatform.theme === 'light'
+    ? 'color-mix(in srgb, var(--accent) 54%, black)' : defaultPlatform.accent);
+}
+
 function handleParentMessage(event: MessageEvent): void {
+  if (event.source !== window.parent || event.origin !== location.origin) return;
   const message = event.data;
   if (!message || typeof message !== 'object') return;
 
@@ -57,11 +70,7 @@ function handleParentMessage(event: MessageEvent): void {
       break;
     }
     case 'OS_THEME_UPDATE':
-      document.documentElement.style.setProperty(
-        '--accent',
-        message.accent || defaultPlatform.accent,
-      );
-      document.documentElement.style.colorScheme = message.theme || defaultPlatform.theme;
+      applyAppearance(message.theme, message.accent);
       break;
     case 'WIDGET_CONFIG':
       instanceId = message.instanceId ?? instanceId;
@@ -135,6 +144,7 @@ declare global {
 }
 
 if (typeof window !== 'undefined') {
+  applyAppearance(defaultPlatform.theme, defaultPlatform.accent);
   window.HomelabOS = createHomelabOS();
   initIframeBridge();
 }

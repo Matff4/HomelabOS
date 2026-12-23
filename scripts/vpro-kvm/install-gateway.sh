@@ -15,6 +15,7 @@ if ! id hos-kvm >/dev/null 2>&1; then
     useradd --system --no-create-home --shell /usr/sbin/nologin hos-kvm
 fi
 install -d -o root -g hos-kvm -m 750 /etc/hos-kvm
+bash install-ider.sh
 install -D -m 755 gateway /usr/local/lib/hos-kvm/gateway
 umask 077
 if [[ ! -e /etc/hos-kvm/console.key && ! -e /etc/hos-kvm/console.crt ]]; then

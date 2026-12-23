@@ -38,9 +38,11 @@ func TestSharedImages(t *testing.T) {
 	if !bytes.Contains(request("list", "", nil, 200).Body.Bytes(), []byte(name)) {
 		t.Fatal("missing image")
 	}
-	if !bytes.Equal(request("read", name, nil, 200).Body.Bytes(), image) {
+	stored, err := os.ReadFile(a.library + "/" + name)
+	if err != nil || !bytes.Equal(stored, image) {
 		t.Fatal("changed content")
 	}
+	request("read", name, nil, 404)
 	request("delete", name, nil, 204)
 	request("read", name, nil, 404)
 	files, err := os.ReadDir(a.library)

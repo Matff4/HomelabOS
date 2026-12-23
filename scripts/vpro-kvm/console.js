@@ -2,6 +2,19 @@
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
+async function appearance() {
+    try {
+        const response = await fetch('appearance',{cache:'no-store'});
+        if (!response.ok) return;
+        const {light,accent} = await response.json();
+        if (!/^#[a-f0-9]{6}$/i.test(accent)) return;
+        const root = document.documentElement;
+        root.classList.toggle('light',light === true);
+        root.style.setProperty('--accent',accent);
+    } catch { /* Keep the last host palette during a temporary outage. */ }
+}
+appearance();
+setInterval(appearance,10000);
 const host = $('host'), screen = $('screen'), dialog = $('dialog');
 const powers = ['Unknown','Powered on','Sleeping','Sleeping','Deep sleep','Hibernating','Soft off','Present','Off'];
 let nodes = [], desk, live = false, capture = false, started, timer, pending = false;
@@ -28,9 +41,9 @@ function metadata() {
     $('power').disabled = !secure(n);
     $('connect').disabled = !secure(n);
     $('connect').textContent = desk ? 'Disconnect' : 'Connect';
-    $('media').disabled = !secure(n);
+    $('media').disabled = !secure(n) || $('library').hidden;
     $('mode').disabled = !!desk;
-    host.disabled = !!desk || !!media || !nodes.length;
+    host.disabled = !!desk || !nodes.length;
 }
 function ready(message) {
     metadata();
@@ -56,11 +69,13 @@ function lock() {
     pending = authorized = false;
     dialog.close();
     admin.close();
-    unmount();
+    media = null;
     nodes = [];
     host.replaceChildren();
     stop();
     document.body.classList.add('locked');
+    $('discStatus').textContent='';
+    $('media').textContent='ISO';
     $('submit').disabled = false;
 }
 async function refresh(initial = false) {
@@ -80,6 +95,7 @@ async function refresh(initial = false) {
         document.body.classList.remove('locked');
         $('library').hidden = $('upload').hidden = !data.library;
         list([data.hosts]);
+        discStatus();
 
     } catch {
         if (current === generation) {
@@ -215,7 +231,7 @@ function transferImage(action,name,body=null) {
             $('transfer').textContent = '';
             if (xhr.status === 401) lock();
             if (xhr.status >= 200 && xhr.status < 300) return resolve(xhr.response);
-            reject(new Error(({409:'Name already exists or another upload is active.',415:'Expected an ISO 9660 image.',507:'Insufficient space in the library.'})[xhr.status] || 'Image transfer failed.'));
+            reject(new Error(({409:'Image is mounted, already exists or an upload is active.',415:'Expected an ISO 9660 image.',507:'Insufficient space in the library.'})[xhr.status] || 'Image transfer failed.'));
         };
         xhr.send(body);
     });
@@ -241,62 +257,60 @@ $('removeIso').onclick = async () => {
     try { await transferImage('delete',name); await library(); }
     catch (err) { $('adminError').textContent = err.message; }
 };
-function unmount() {
-    const old = media;
-    media = null;
-    if (old) {
-        old.onStateChanged = null;
-        if (old.socket) old.socket.onopen = old.socket.onclose = old.socket.onmessage = null;
-        old.Stop();
-    }
-    $('media').textContent = 'ISO';
-    metadata();
+let awaitingMedia = false;
+async function discStatus() {
+    const id = host.value, token = generation;
+    if (awaitingMedia || !authorized || !secure(selected()) || $('library').hidden) return;
+    awaitingMedia = true;
+    try {
+        const {mount} = await api('iso-status',{id});
+        if (token !== generation || host.value !== id) return;
+        const previous = media;
+        media = mount && {...mount,id};
+        $('media').textContent = media ? 'Manage ISO' : 'ISO';
+        $('discStatus').textContent = media ? media.name + ' · ' + media.state + ' · ' +
+            Math.max(0, Math.ceil((Date.parse(media.expires)-Date.now())/60000)) + ' min left' : '';
+        if (!media && previous?.id===id && previous.state !== 'detaching') $('discStatus').textContent='ISO relay ended';
+    } catch { if (authorized) $('discStatus').textContent = 'Media status unavailable'; }
+    finally { awaitingMedia = false; }
 }
-$('media').onclick = () => {
-    if (media) return menu('Detach ISO from ' + selected().name + '?','Wait for the host to finish reading the disc.',[['Detach',unmount]]);
+setInterval(discStatus,5000);
+async function manageMedia(action,disc) {
+    try {
+        await api('iso-'+action,{id:disc.id,name:disc.name});
+        if (action==='detach') disc.state='detaching';
+        await discStatus();
+    } catch { if (authorized) menu('Media request failed','Check the current host and disc.'); }
+}
+$('media').onclick = async () => {
+    const id=host.value;
+    await discStatus();
+    if (!authorized || id!==host.value) return;
+    if (media?.id === id) {
+        const disc = media;
+        return menu(selected().name + ' · ' + disc.name,'Auto-detach at ' + new Date(disc.expires).toLocaleString() + '. Extending sets 48 hours from now.',[
+            ['Extend to 48 hours',()=>manageMedia('extend',disc)],
+            ['Detach ISO',()=>menu('Detach '+disc.name+'?', 'This can interrupt an installation or recovery.',[
+                ['Detach',()=>manageMedia('detach',disc),'danger']]),'danger']
+        ]);
+    }
     $('isoTarget').textContent = 'Attach ISO · ' + selected().name;
+    $('iso').dataset.host = id;
     openAdmin('iso');
-    if (!$('library').hidden) library().catch(() => { $('adminError').textContent = 'Could not load shared library.'; });
+    try { await library(); } catch { $('adminError').textContent = 'Could not load shared library.'; }
 };
 $('iso').onsubmit = async e => {
     e.preventDefault();
-    const target = host.value, name = $('saved').value;
-    let file = $('image').files[0];
-    if (name) {
-        try {
-            const blob = await transferImage('read',name);
-            if (!admin.open || target !== host.value || !secure(selected())) return;
-            file = new File([blob],name);
-        } catch (err) { $('adminError').textContent = err.message; return; }
-    }
-    if (!file || !/\.iso$/i.test(file.name) || !file.size || file.size >= 2**31 || file.size%2048) {
-        $('adminError').textContent = 'Choose a sector-aligned ISO smaller than 2 GiB.';
-        return;
-    }
+    const id=e.target.dataset.host, name=$('saved').value;
+    if (!name || id!==host.value) { $('adminError').textContent='Select a saved ISO or save a local image first.'; return; }
+    busy(true);
     try {
-        const drive = CreateAmtRemoteIder();
-        // The redirection client receives ArrayBuffers. IDER expects byte strings.
-        drive.ProcessBinaryData = data => {
-            const bytes = new Uint8Array(data);
-            for (let i=0;i<bytes.length;i+=8192) drive.ProcessData(String.fromCharCode(...bytes.subarray(i,i+8192)));
-        };
-        drive.cdrom = file;
-        drive.iderStart = 0;
-        const link = media = CreateAmtRedirect(drive,null);
-        metadata();
-        link.onStateChanged = (_,state) => {
-            if (media !== link) return;
-            if (state === 0) { unmount(); return; }
-            $('media').textContent = state === 3 ? 'Detach ISO' : 'Cancel ISO';
-        };
-        link.Start(host.value,16995,'*','*',1);
-        link.socket.onclose = () => {
-            if (media !== link) return;
-            unmount();
-            menu('Media disconnected','Check IDE redirection support and host availability.');
-        };
+        await api('iso-attach',{id,name,hours:$('duration').value});
+        media = {id,name,state:'connecting'};
         admin.close();
-    } catch { unmount(); $('adminError').textContent = 'Media redirection unavailable.'; }
+        await discStatus();
+    } catch { $('adminError').textContent='Unable to attach. Check for an existing mount and retry.'; }
+    finally { busy(false); }
 };
 function list(groups) {
     pending = false;
@@ -308,7 +322,7 @@ function list(groups) {
     if (!secure(next)) {
         dialog.close();
         if (desk) stop();
-        if (media) unmount();
+        media = null;
     }
     host.replaceChildren(...nodes.map(n => new Option(n.name,n._id)));
     if (next) host.value = previous;
@@ -320,7 +334,13 @@ function list(groups) {
     else if (!desk) ready();
     else metadata();
 }
-host.onchange = () => ready();
+host.onchange = () => {
+    media=null;
+    $('media').textContent='ISO';
+    $('discStatus').textContent='';
+    ready();
+    discStatus();
+};
 setInterval(() => { if (!admin.open) refresh(); },20000);
 window.addEventListener('focus', () => { if (!admin.open) refresh(); });
 window.addEventListener('pagehide', lock);

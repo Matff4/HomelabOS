@@ -73,10 +73,10 @@ The gateway polls a loopback-only activation marker every two seconds with a two
 
 ## Console workflow
 
-The host selector lists authorized Intel AMT devices. Choose a TLS-enabled device and click **Connect**. Disconnect video and detach media before changing targets. **Sign out** ends the gateway session and closes associated video and media connections.
+The host selector lists authorized Intel AMT devices. Choose a TLS-enabled device and click **Connect**. Disconnect video before changing targets. **Sign out** ends the web session and closes video and serial connections. The Pi keeps serving any attached ISO.
 
 - Sessions start in **View only**. Click it to enable input. Click the display to focus physical keys. The on-screen keyboard latches modifiers for the next key. Leaving the window disables input. Ctrl+Alt+Del requires confirmation. Browser and OS shortcuts can intercept physical keys, so use **Shortcuts** for firmware keys.
-- Fit preserves aspect ratio. Use **1:1** for native pixels, or fullscreen for more space. **ISO** requests IDE redirection on the next boot. Choose a sector-aligned image smaller than 2 GiB and keep this tab open. The browser serves reads directly. The session expires after 30 minutes and media disconnects with it. Avoid installations that could exceed this window. Verify media support on a test host first.
+- Fit preserves aspect ratio. Use **1:1** for native pixels, or fullscreen for more space. **ISO** opens the shared recovery library. Verify media support on a test host first.
 - Power actions require a second confirmation naming the host. A sent command does not prove execution. Verify the actual state before retrying. Reset and hard off can interrupt all guests.
 - Soft-off can leave AMT reachable while inventory queries take time. The console refreshes the authorized MeshCentral device list every 20 seconds, shows last reported state and starts KVM independently of inventory. It cancels pending connections after two minutes. This does not speed up the native inventory tree.
 - For a headless black screen, check for BIOS display emulation. Otherwise install a permanent 1080p HDMI EDID emulator on the integrated output before a planned boot. Verify the firmware screen, boot menu and running console on each host before production. See [Intel headless KVM guidance](https://www.intel.com/content/www/us/en/support/articles/000102051.html).
@@ -89,11 +89,15 @@ From `scripts/vpro-kvm`, run `go test ./...`. With Playwright installed, set `ME
 
 In **ISO**, choose a local image and click **Save to Pi** once. Administrators share an 8 GiB library in `/var/lib/hos-kvm`. The service accepts sector-aligned ISO 9660 images smaller than 2 GiB and never overwrites a name. Verify the publisher's checksum before uploading. A format check does not establish authenticity. Use **Delete** only when other administrators no longer need the image.
 
-Choose a saved image and **Attach ISO** for the selected host. The browser loads the image from the Pi and serves the virtual disc until the tab or session closes. Loading and attaching do not restart the host or change boot order. Keep the tab open. Start a fresh session before recovery work and allow for the 30-minute session limit. Avoid attaching media before a password change.
+Choose a saved image, select **8 hours** (default) or **48 hours**, then **Attach ISO**. Wait for the attached status. The Pi serves the disc for the next boot. It never restarts the host or changes boot order. Closing the tab, signing out or reaching the 30-minute web session limit leaves the disc attached.
+
+An authorized administrator can sign back in, select the host and open **ISO** to check the deadline, detach early or choose **Extend to 48 hours**. Extension sets the deadline to 48 hours from now. Each host can have one disc. Images in use cannot be deleted.
+
+The deadline is an upper limit. Losing the AMT connection, restarting the gateway or MeshCentral, or rebooting the Pi can interrupt reads. There is no automatic remount. Check both hosts and finish installations before service maintenance.
 
 ## Changing a password
 
-**Password** changes the signed-in console user's password using the current password and the backend's password policy. Use at least 14 characters. Success signs out the user's gateway sessions, including video, serial and media. It leaves MEBx, Proxmox and Pi accounts unchanged. A stored bootstrap password becomes obsolete.
+**Password** changes the signed-in console user's password using the current password and the backend's password policy. Use at least 14 characters. Success signs out the user's gateway sessions, including video and serial. It leaves MEBx, Proxmox and Pi accounts unchanged. A stored bootstrap password becomes obsolete.
 
 ## Serial over LAN
 

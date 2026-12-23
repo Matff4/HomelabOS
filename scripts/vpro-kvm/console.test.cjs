@@ -16,7 +16,7 @@ const path = require('node:path');
                 assert.equal(route.request().headers()['x-iso-name'],'test.iso');
                 return route.fulfill({status:204});
             }
-            if (name === 'iso-read') return route.fulfill({body:Buffer.alloc(40960),contentType:'application/octet-stream'});
+            if (name === 'iso-read') throw Error('Browser must not read the ISO');
             const file = url.pathname.endsWith('/') ? path.join(__dirname,'index.html') :
                 name === 'console.js' ? path.join(__dirname,name) : path.join(process.env.MESH_PUBLIC,name.endsWith('.css')?'styles':'scripts',name);
             return route.fulfill({path:file,headers:{'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' wss://console.test"}});
@@ -25,6 +25,14 @@ const path = require('node:path');
             window.requests = [];
             window.fetch = async (path,options) => {
                 requests.push(path);
+                if (path === 'appearance') return Response.json({light:true,accent:'#a6e3a1'});
+                if (path === 'iso-status') return Response.json({mount:window.mount || null});
+                if (path === 'iso-attach') {
+                    window.mount = {name:options.body.get('name'),state:'attached',expires:new Date(Date.now()+Number(options.body.get('hours'))*3600000)};
+                    return new Response(null,{status:202});
+                }
+                if (path === 'iso-extend') { window.mount.expires=new Date(Date.now()+48*3600000);return new Response(null,{status:204}); }
+                if (path === 'iso-detach') { window.mount=null;return new Response(null,{status:204}); }
                 if (path === 'login' && options.body.get('password') !== 'sample') return new Response(null,{status:401});
                 if (path === 'login') { window.signed = true; return new Response(null,{status:204}); }
                 if (path === 'logout') { window.signed = false; return new Response(null,{status:204}); }
@@ -61,7 +69,8 @@ const path = require('node:path');
             };
         });
         await p.goto('https://console.test/plugins/vPro-KVM/');
-        await p.waitForSelector('#submit:enabled');
+        await p.waitForSelector('html.light #submit:enabled');
+        assert.equal(await p.evaluate(()=>document.documentElement.style.getPropertyValue('--accent')),'#a6e3a1');
         if (process.env.PREVIEW) await p.screenshot({path:process.env.PREVIEW.replace('kvm-preview','kvm-login')});
         await p.fill('[name=username]','fixture');
         await p.fill('#signin [name=password]','incorrect');
@@ -120,11 +129,14 @@ const path = require('node:path');
         await p.click('#upload');
         await p.getByText('Saved on Pi.',{exact:false}).waitFor();
         assert.equal(await p.inputValue('#saved'),'test.iso');
+        assert.equal(await p.inputValue('#duration'),'8');
         await p.click('#iso .primary');
-        await p.waitForFunction(() => relay.opened && relay.readyState === 1);
-        await p.evaluate(() => relay.receive([0x14,0,0,0,4,0,0,0,0]));
-        await p.getByText('Detach ISO',{exact:true}).waitFor();
+        await p.getByText('480 min left',{exact:false}).waitFor();
         await p.click('#media');
+        await p.getByText('Extend to 48 hours',{exact:true}).click();
+        await p.getByText('2880 min left',{exact:false}).waitFor();
+        await p.click('#media');
+        await p.getByText('Detach ISO',{exact:true}).click();
         await p.getByText('Detach',{exact:true}).click();
         await p.selectOption('#mode','serial');
         await p.click('#connect');

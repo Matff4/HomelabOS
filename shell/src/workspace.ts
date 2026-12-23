@@ -464,8 +464,13 @@ export class Workspace {
     });
   }
 
-  private bindPaneSwipe(): void {
-    const target = this.slider;
+  private bindPaneSwipe(target: HTMLElement = this.slider): void {
+    // A translated widget moves under the finger. Use screen coordinates
+    // inside its document so that moving the track cannot reverse the delta.
+    const embedded = target !== this.slider;
+    const x = (e: PointerEvent) => embedded ? e.screenX : e.clientX;
+    const y = (e: PointerEvent) => embedded ? e.screenY : e.clientY;
+    target.style.touchAction = 'pan-y';
 
     const resetSwipe = (): void => {
       this.paneSwipe.tracking = false;
@@ -477,11 +482,12 @@ export class Workspace {
 
     target.addEventListener('pointerdown', (event) => {
       if (this.editMode || this.paneCount <= 1) return;
-      if (event.button !== 0) return;
+      if (event.button !== 0 || !event.isPrimary || this.paneSwipe.tracking) return;
+      if ((event.target as Element)?.closest('button,input,textarea,select,a,[contenteditable=true]')) return;
       this.paneSwipe.tracking = true;
       this.paneSwipe.dragging = false;
-      this.paneSwipe.startX = event.clientX;
-      this.paneSwipe.startY = event.clientY;
+      this.paneSwipe.startX = x(event);
+      this.paneSwipe.startY = y(event);
       this.paneSwipe.startTime = Date.now();
       this.paneSwipe.pointerId = event.pointerId;
     });
@@ -491,20 +497,20 @@ export class Workspace {
       (event) => {
         if (!this.paneSwipe.tracking || event.pointerId !== this.paneSwipe.pointerId) return;
 
-        const dx = event.clientX - this.paneSwipe.startX;
-        const dy = event.clientY - this.paneSwipe.startY;
+        const dx = x(event) - this.paneSwipe.startX;
+        const dy = y(event) - this.paneSwipe.startY;
 
         if (!this.paneSwipe.dragging) {
           if (Math.abs(dx) < 14 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
           this.paneSwipe.dragging = true;
-          document.body.classList.add('pane-swiping');
+          if (!embedded) document.body.classList.add('pane-swiping');
           this.trackEl?.classList.add('pane-dragging');
           this.trackEl?.classList.remove('pane-animating');
           target.setPointerCapture(event.pointerId);
         }
 
         if (!this.trackEl) return;
-        const width = target.clientWidth || 1;
+        const width = this.slider.clientWidth || 1;
         const base = -this.activePane * width;
         let offset = base + dx;
         const min = -(this.paneCount - 1) * width;
@@ -520,10 +526,10 @@ export class Workspace {
       if (!this.paneSwipe.tracking || event.pointerId !== this.paneSwipe.pointerId) return;
 
       if (this.paneSwipe.dragging) {
-        const dx = event.clientX - this.paneSwipe.startX;
+        const dx = x(event) - this.paneSwipe.startX;
         const dt = Math.max(Date.now() - this.paneSwipe.startTime, 1);
         const velocity = dx / dt;
-        const width = target.clientWidth || 1;
+        const width = this.slider.clientWidth || 1;
         const threshold = width * 0.18;
 
         if (dx <= -threshold || velocity <= -0.55) this.nextPane();
@@ -539,7 +545,18 @@ export class Workspace {
     };
 
     target.addEventListener('pointerup', finishSwipe);
-    target.addEventListener('pointercancel', finishSwipe);
+    const cancelSwipe = (event: PointerEvent): void => {
+      if (!this.paneSwipe.tracking || event.pointerId !== this.paneSwipe.pointerId) return;
+      const dragging = this.paneSwipe.dragging;
+      resetSwipe();
+      if (dragging) this.applyPaneTransform();
+    };
+    target.addEventListener('pointercancel', cancelSwipe);
+    // Touch capture transfers from the original child to the slider.
+    // Its bubbling lostpointercapture is part of a normal swipe.
+    target.addEventListener('lostpointercapture', event => {
+      if (event.target === target) cancelSwipe(event);
+    });
   }
 
   private applyGridSize(gridEl: HTMLElement, spec: GridSpec): void {
@@ -759,6 +776,8 @@ export class Workspace {
 
     iframe.addEventListener('load', () => {
       shellSSE.registerIframe(iframe);
+      const root = iframe.contentDocument?.documentElement;
+      if (root) this.bindPaneSwipe(root);
       iframe.contentWindow?.postMessage(
         { type: 'WIDGET_CONFIG', instanceId: clamped.instance_id, config: clamped.config },
         '*',
@@ -813,7 +832,7 @@ export class Workspace {
 
   private broadcastTheme(): void {
     if (!this.config) return;
-    this.slider.querySelectorAll<HTMLIFrameElement>('iframe.widget-iframe').forEach((iframe) => {
+    document.querySelectorAll<HTMLIFrameElement>('iframe.widget-iframe,iframe.app-overlay-frame').forEach((iframe) => {
       iframe.contentWindow?.postMessage(
         {
           type: 'OS_THEME_UPDATE',
