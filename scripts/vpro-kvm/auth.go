@@ -336,7 +336,9 @@ func (a *consoleAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		cmd = object{"action": "changepassword", "oldpass": get("current"), "newpass": get("new")}
 	case "power":
-		op := map[string]int{"302": 302, "308": 308, "310": 310}[get("op")]
+		// MeshCentral 1.3.2 poweraction 311/312 request one-time BIOS setup
+		// followed by power-on/reset. Keep unrelated boot overrides closed.
+		op := map[string]int{"302": 302, "308": 308, "310": 310, "311": 311, "312": 312}[get("op")]
 		if op == 0 || !s.allowed[get("id")] {
 			w.WriteHeader(403)
 			return

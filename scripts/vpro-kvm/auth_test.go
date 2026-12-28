@@ -43,6 +43,7 @@ func testClient(t *testing.T, addr string) func(string, url.Values) *httptest.Re
 }
 
 func TestPrivateSession(t *testing.T) {
+	powers := make(chan object, 2)
 	up := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -69,6 +70,10 @@ func TestPrivateSession(t *testing.T) {
 				var m object
 				if c.ReadJSON(&m) != nil {
 					return
+				}
+				if m["action"] == "poweraction" {
+					powers <- m
+					continue
 				}
 				if m["action"] != "nodes" {
 					t.Errorf("unexpected command")
@@ -98,7 +103,24 @@ func TestPrivateSession(t *testing.T) {
 	if w := post("hosts", nil); w.Code != 200 || strings.Contains(w.Body.String(), "private") || !strings.Contains(w.Body.String(), "node//a") || !strings.Contains(w.Body.String(), `"account":"test"`) {
 		t.Fatal("devices", w.Code)
 	}
-	if post("power", url.Values{"op": {"310"}, "id": {"node//other"}}).Code != 403 {
+	if post("power", url.Values{"op": {"313"}, "id": {"node//a"}}).Code != 403 {
+		t.Fatal("unexpected override allowed")
+	}
+	for op, code := range map[string]float64{"311": 311, "312": 312} {
+		if post("power", url.Values{"op": {op}, "id": {"node//a"}}).Code != 202 {
+			t.Fatal("boot request rejected", op)
+		}
+		select {
+		case msg := <-powers:
+			ids, ok := msg["nodeids"].([]any)
+			if !ok || len(ids) != 1 || ids[0] != "node//a" || msg["actiontype"] != code {
+				t.Fatal("incorrect power command", msg)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("missing power command")
+		}
+	}
+	if post("power", url.Values{"op": {"311"}, "id": {"node//other"}}).Code != 403 {
 		t.Fatal("wrong host")
 	}
 	if post("authenticator", nil).Code != 403 {

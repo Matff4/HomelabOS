@@ -23,6 +23,7 @@ const path = require('node:path');
         });
         await p.addInitScript(() => {
             window.requests = [];
+            window.powers = [];
             window.fetch = async (path,options) => {
                 requests.push(path);
                 if (path === 'appearance') return Response.json({light:true,accent:'#a6e3a1'});
@@ -45,7 +46,10 @@ const path = require('node:path');
                     {_id:'node//a',name:'PVE-01',pwr:6,intelamt:{tls:1}},
                     {_id:'node//b',name:'PVE-02',pwr:1,intelamt:{tls:0}}
                 ]});
-                if (path === 'power') return new Response(null,{status:202});
+                if (path === 'power') {
+                    powers.push([options.body.get('id'),options.body.get('op')]);
+                    return new Response(null,{status:202});
+                }
                 if (path === 'groups') return Response.json({groups:[{_id:'mesh//test',name:'Lab'}]});
                 throw new Error('Unexpected request');
             };
@@ -92,7 +96,7 @@ const path = require('node:path');
         await p.selectOption('#host','node//a');
         if (process.env.PREVIEW) await p.screenshot({path:process.env.PREVIEW});
         await p.click('#power');
-        await p.getByText('Power on',{exact:true}).click();
+        await p.getByText('Reset to BIOS',{exact:true}).click();
         await p.getByText('Close',{exact:true}).click();
         assert.equal(await p.evaluate(() => requests.includes('power')),false);
         await p.click('#connect');
@@ -128,9 +132,8 @@ const path = require('node:path');
         await p.click('#keyboard');
         await p.evaluate(()=>window.dispatchEvent(new Event('blur')));
         assert.equal(await p.textContent('#input'),'Input on');
-        await p.click('#power');
-        await p.getByText('Power on + Del',{exact:true}).click();
-        await p.getByText('Confirm power on + del',{exact:true}).click();
+        await p.click('#shortcut');
+        await p.getByText('Repeat Del · 12s',{exact:true}).click();
         await p.waitForSelector('#stopKeys');
         await p.waitForTimeout(500);
         await p.click('#stopKeys');
@@ -139,6 +142,11 @@ const path = require('node:path');
         assert(pressed.length >= 4 && pressed.at(-1) === 0);
         await p.waitForTimeout(400);
         assert.deepEqual(await delFrames(),pressed);
+        assert(await p.evaluate(()=>framesSent.some(f=>f.length===20 && f[0]===0 && f[4]===8)));
+        await p.click('#power');
+        await p.getByText('Power on to BIOS',{exact:true}).click();
+        await p.getByText('Confirm power on to bios',{exact:true}).click();
+        assert.deepEqual(await p.evaluate(()=>powers),[['node//a','311']]);
         // Power-on never returns pixels. Only the video socket should be replaced.
         await p.evaluate(()=>window.oldRelay = relay);
         await p.waitForFunction(()=>relay!==oldRelay && relay.opened,null,{timeout:8500});
@@ -146,9 +154,24 @@ const path = require('node:path');
         await p.waitForSelector('#screen');
         assert.equal(await p.textContent('#input'),'Input on');
         assert.equal(await p.evaluate(()=>requests.filter(x=>x==='power').length),1);
+        assert.deepEqual(await delFrames(),pressed);
+        // A visible splash must not disarm recovery for the later boot handoff.
+        await p.evaluate(()=>relay.receive([0,0,0,1, 0,0,0,0,0,8,0,8,0,0,0,0,...Array(64).fill(255)]));
+        await p.waitForTimeout(3300);
+        await p.evaluate(()=>{window.oldRelay = relay; relay.close();});
+        await p.waitForSelector('#screen',{state:'hidden'});
+        await p.click('#power');
+        await p.waitForFunction(()=>relay!==oldRelay && relay.opened);
+        await handshake();
+        await p.getByText('Close',{exact:true}).click();
+        assert.deepEqual(await p.evaluate(()=>powers),[['node//a','311']]);
+        assert.equal(await p.textContent('#input'),'Input on');
         // An empty update followed by DesktopSize in the same receive buffer.
         await p.evaluate(()=>relay.receive([0,0,0,0, 0,0,0,1, 0,0,0,0, 8,0,4,56, 255,255,255,33]));
         assert.match(await p.textContent('#resolution'),/^2048 × 1080/);
+        assert.match(await p.textContent('#resolution'),/8-bit · Detail unknown/);
+        await p.evaluate(()=>relay.receive([3,0,0,0,0,0,0,14,...new TextEncoder().encode('\0KvmExtCmd\0'),1,2,1]));
+        assert.match(await p.textContent('#resolution'),/AMT downsampling/);
         const ratio = await p.evaluate(()=> {
             const c=document.querySelector('#screen'), rect=c.getBoundingClientRect();
             const parent=c.parentElement;
@@ -157,8 +180,8 @@ const path = require('node:path');
         });
         assert(Math.abs(ratio-2048/1080)<.01);
         await p.evaluate(()=> {
-            // One white RGB565 pixel at the bottom right corner.
-            relay.receive([0,0,0,1, 7,255,4,55,0,1,0,1,0,0,0,0,255,255]);
+            // One white RGB332 pixel at the bottom right corner.
+            relay.receive([0,0,0,1, 7,255,4,55,0,1,0,1,0,0,0,0,255]);
         });
         assert.equal(await p.evaluate(()=>document.querySelector('#screen').getContext('2d').getImageData(2047,1079,1,1).data[3]),255);
         await p.selectOption('#scale','2');
@@ -167,25 +190,40 @@ const path = require('node:path');
         // A compressed solid-color ZRLE tile exercises the negotiated video path.
         const zlib = require('node:zlib');
         const tile = async block => p.evaluate(bytes=>relay.receive([0,0,0,1, 0,0,0,0, 0,8,0,8,0,0,0,16,0,0,0,bytes.length,...bytes]),[...block]);
-        const block = zlib.deflateRawSync(Buffer.from([1,0,248]), {finishFlush:zlib.constants.Z_SYNC_FLUSH});
+        const block = zlib.deflateRawSync(Buffer.from([1,224]), {finishFlush:zlib.constants.Z_SYNC_FLUSH});
         await tile(block);
         assert(await p.evaluate(()=>document.querySelector('#screen').getContext('2d').getImageData(1,1,1,1).data[0]>200));
         await p.click('#settings');
         await p.click('#redraw');
         assert.deepEqual(await p.evaluate(()=>framesSent.at(-1)),[3,0,0,0,0,0,8,0,4,56]);
+        // Full resolution is a separate firmware-reported mode, independent of CSS zoom.
+        await p.evaluate(()=> {
+            relay.receive([0,0,0,1, 0,0,0,0,16,0,8,112,255,255,255,33]);
+            relay.receive([3,0,0,0,0,0,0,14,...new TextEncoder().encode('\0KvmExtCmd\0'),1,1,0]);
+            relay.receive([0,0,0,1, 15,255,8,111,0,1,0,1,0,0,0,0,255]);
+        });
+        assert.match(await p.textContent('#resolution'),/^4096 × 2160 .*AMT full detail/);
+        assert.equal(await p.evaluate(()=>document.querySelector('#screen').getContext('2d').getImageData(4095,2159,1,1).data[3]),255);
         await p.click('#input');
         await p.click('#settings');
-        await p.click('#reopen');
+        await p.click('#depth');
         await p.waitForFunction(()=>relay.opened);
         await handshake();
         assert.equal(await p.textContent('#input'),'View only');
+        assert.match(await p.textContent('#resolution'),/16-bit/);
         await tile(zlib.deflateSync(Buffer.from([1,0,248]), {finishFlush:zlib.constants.Z_SYNC_FLUSH}));
         assert(await p.evaluate(()=>document.querySelector('#screen').getContext('2d').getImageData(1,1,1,1).data[0]>200));
         if (process.env.PREVIEW) await p.screenshot({path:process.env.PREVIEW});
+        await p.click('#power');
+        await p.getByText('Reset to BIOS',{exact:true}).click();
+        await p.getByText('Confirm reset to bios',{exact:true}).click();
+        assert.deepEqual(await p.evaluate(()=>powers),[['node//a','311'],['node//a','312']]);
         await p.setViewportSize({width:390,height:844});
         assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
         await p.click('#connect');
         assert(await p.isHidden('#screen'));
+        assert.equal(await p.textContent('#connect'),'Connect');
+        assert(await p.isEnabled('#host'));
         assert(await p.isHidden('#keys'));
         await p.click('#settings');
         await p.click('#media');

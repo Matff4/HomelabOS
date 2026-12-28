@@ -28,7 +28,6 @@ svg{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-
 main{container-type:size;flex:1;min-height:0;display:grid;grid-template:100%/100%;overflow:auto;background:black}
 canvas{margin:auto;touch-action:none;outline:none}
 canvas{display:block;max-width:none;max-height:none;flex:none}
-canvas.zoom{image-rendering:pixelated}
 #scale{font-variant-numeric:tabular-nums}
 #stopKeys{color:var(--ink);border-color:currentColor}
 canvas:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
@@ -188,6 +187,7 @@ html.light{color-scheme:light;--surface:#e6e9f0;--muted:#575c71;--line:#c5cad7;-
 <button id="settings" popovertarget="settingsPanel">Settings</button>
 <button id="account" popovertarget="accountPanel">Account</button>
 <div class="pop" id="settingsPanel" popover>
+<button id="depth" disabled>Use 16-bit color</button>
 <button id="redraw" disabled>Refresh video</button>
 <button id="reopen" disabled>Reconnect video</button>
 <button id="media" disabled>Manage ISO</button>
@@ -211,6 +211,6 @@ html.light{color-scheme:light;--surface:#e6e9f0;--muted:#575c71;--line:#c5cad7;-
 <canvas id="screen" tabindex="0" aria-label="Intel AMT remote display" hidden></canvas>
 </main>
 <section id="keys" aria-label="On-screen keyboard" hidden></section>
-<footer><span id="status" role="status">Checking session</span><span id="info"></span><span id="discStatus"></span><span id="resolution"></span><button id="stopKeys" hidden>Stop Del</button><span id="note"></span><button id="help">No video?</button></footer>
+<footer><span id="status" role="status">Checking session</span><span id="info"></span><span id="discStatus"></span><span id="resolution"></span><button id="stopKeys" hidden>Stop Del</button><span id="note"></span><button id="help">Video help</button></footer>
 <dialog id="dialog"><h2 id="heading"></h2><p id="description"></p><div id="options" class="actions"></div></dialog>
 </body></html>
