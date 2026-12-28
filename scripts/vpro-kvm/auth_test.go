@@ -95,7 +95,7 @@ func TestPrivateSession(t *testing.T) {
 	if w := post("login", creds); w.Code != 204 || w.Body.Len() != 0 || strings.Contains(w.Header().Get("Set-Cookie"), "private") {
 		t.Fatal("login", w.Code)
 	}
-	if w := post("hosts", nil); w.Code != 200 || strings.Contains(w.Body.String(), "private") || !strings.Contains(w.Body.String(), "node//a") {
+	if w := post("hosts", nil); w.Code != 200 || strings.Contains(w.Body.String(), "private") || !strings.Contains(w.Body.String(), "node//a") || !strings.Contains(w.Body.String(), `"account":"test"`) {
 		t.Fatal("devices", w.Code)
 	}
 	if post("power", url.Values{"op": {"310"}, "id": {"node//other"}}).Code != 403 {

@@ -75,29 +75,32 @@ The gateway polls a loopback-only activation marker every two seconds with a two
 
 The host selector lists authorized Intel AMT devices. Choose a TLS-enabled device and click **Connect**. Disconnect video before changing targets. **Sign out** ends the web session and closes video and serial connections. The Pi keeps serving any attached ISO.
 
-- Sessions start in **View only**. Click it to enable input. Click the display to focus physical keys. The on-screen keyboard latches modifiers for the next key. Leaving the window disables input. Ctrl+Alt+Del requires confirmation. Browser and OS shortcuts can intercept physical keys, so use **Shortcuts** for firmware keys.
-- Fit preserves aspect ratio. Use **1:1** for native pixels, or fullscreen for more space. **ISO** opens the shared recovery library. Verify media support on a test host first.
+- Input starts in **View only**. Switch to **Input on** once to remember that choice in this browser for this account, host and mode. Switching back saves view-only. Focus the display for physical keys. Losing focus releases keys and stops repeats. The on-screen keyboard latches modifiers for one chord. Ctrl+Alt+Del requires confirmation.
+- For BIOS setup connect **Video** while the host is off, enable input, then choose **Power → Power on + Del** when the reported state is off. Confirm the named host. The console sends spaced Delete presses for up to 12 seconds. Click **Stop Del** as soon as setup appears. **Shortcuts → Repeat Del** is available independently. These keys can reach the operating system if firmware has already finished. This is a timed keyboard shortcut, not a firmware boot override.
+- **Fit** tracks the framebuffer and available viewport. Select **100%** for native dimensions or **150%** or **200%** for larger text. The client requests un-decimated, compressed video. Firmware support varies. Use **Settings → Refresh video** to request a full frame or **Reconnect video** for a fresh video connection.
+- After power-on or reset with video open, the browser checks for a blank display for up to 45 seconds. It may retry video up to three times. It never repeats a power request or detaches media. Disconnect to cancel. A black picture alone cannot distinguish a blank console from a missing display.
+- **Settings** groups video recovery, ISO management and host enrollment. **Account** groups password, MFA status and sign-out. Recovery or replacement of an authenticator requires backend administration.
 - Power actions require a second confirmation naming the host. A sent command does not prove execution. Verify the actual state before retrying. Reset and hard off can interrupt all guests.
 - Soft-off can leave AMT reachable while inventory queries take time. The console refreshes the authorized MeshCentral device list every 20 seconds, shows last reported state and starts KVM independently of inventory. It cancels pending connections after two minutes. This does not speed up the native inventory tree.
 - For a headless black screen, check for BIOS display emulation. Otherwise install a permanent 1080p HDMI EDID emulator on the integrated output before a planned boot. Verify the firmware screen, boot menu and running console on each host before production. See [Intel headless KVM guidance](https://www.intel.com/content/www/us/en/support/articles/000102051.html).
 
-The gateway sends login fields to MeshCentral on loopback and checks the authenticated control socket. Only a random, secure, HTTP-only session identifier reaches the browser. The gateway keeps the private cookies and control socket in memory. Public routes are limited to console assets, specific commands and authorized redirection. The native interface and arbitrary control commands are unavailable. This pilot supports authenticator apps. Forgotten password recovery and advanced account management still require backend administration. MeshCentral owns host authorization, transport and credentials. Leave plaintext ports blocked and retest after upgrades.
+The gateway sends login fields to MeshCentral on loopback and checks the authenticated control socket. The browser receives an HTTP-only session cookie and the signed-in account name for local preferences. The gateway keeps the private cookies and control socket in memory. Public routes are limited to console assets, specific commands and authorized redirection. The native interface and arbitrary control commands are unavailable. This pilot supports authenticator apps. Forgotten password recovery and advanced account management still require backend administration. MeshCentral owns host authorization, transport and credentials. Leave plaintext ports blocked and retest after upgrades.
 
 From `scripts/vpro-kvm`, run `go test ./...`. With Playwright installed, set `MESH_PUBLIC` to the absolute path of the pinned MeshCentral package's public directory and run `node console.test.cjs`. Optionally set `BROWSER_PATH` to a Chromium executable. This uses simulated WebSockets and real upstream browser scripts. Test live video and input separately on a noncritical host.
 
 ## Recovery media
 
-In **ISO**, choose a local image and click **Save to Pi** once. Administrators share an 8 GiB library in `/var/lib/hos-kvm`. The service accepts sector-aligned ISO 9660 images smaller than 2 GiB and never overwrites a name. Verify the publisher's checksum before uploading. A format check does not establish authenticity. Use **Delete** only when other administrators no longer need the image.
+In **Settings → Manage ISO**, choose a local image and click **Save to Pi** once. Administrators share an 8 GiB library in `/var/lib/hos-kvm`. The service accepts sector-aligned ISO 9660 images smaller than 2 GiB and never overwrites a name. Verify the publisher's checksum before uploading. A format check does not establish authenticity. Use **Delete** only when other administrators no longer need the image.
 
 Choose a saved image, select **8 hours** (default) or **48 hours**, then **Attach ISO**. Wait for the attached status. The Pi serves the disc for the next boot. It never restarts the host or changes boot order. Closing the tab, signing out or reaching the 30-minute web session limit leaves the disc attached.
 
-An authorized administrator can sign back in, select the host and open **ISO** to check the deadline, detach early or choose **Extend to 48 hours**. Extension sets the deadline to 48 hours from now. Each host can have one disc. Images in use cannot be deleted.
+An authorized administrator can sign back in, select the host and open **Settings → Manage ISO** to check the deadline, detach early or choose **Extend to 48 hours**. Extension sets the deadline to 48 hours from now. Each host can have one disc. Images in use cannot be deleted.
 
 The deadline is an upper limit. Losing the AMT connection, restarting the gateway or MeshCentral, or rebooting the Pi can interrupt reads. There is no automatic remount. Check both hosts and finish installations before service maintenance.
 
 ## Changing a password
 
-**Password** changes the signed-in console user's password using the current password and the backend's password policy. Use at least 14 characters. Success signs out the user's gateway sessions, including video and serial. It leaves MEBx, Proxmox and Pi accounts unchanged. A stored bootstrap password becomes obsolete.
+**Account → Change password** changes the signed-in console user's password using the current password and the backend's password policy. Use at least 14 characters. Success signs out the user's gateway sessions, including video and serial. It leaves MEBx, Proxmox and Pi accounts unchanged. A stored bootstrap password becomes obsolete.
 
 ## Serial over LAN
 

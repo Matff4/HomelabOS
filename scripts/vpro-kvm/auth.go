@@ -389,7 +389,7 @@ func (a *consoleAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		out.Encode(object{"hosts": list, "library": s.admin})
+		out.Encode(object{"hosts": list, "library": s.admin, "account": s.username})
 	case "groups":
 		groups := []group{}
 		for _, g := range m.Meshes {

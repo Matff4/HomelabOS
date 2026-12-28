@@ -41,10 +41,11 @@ const path = require('node:path');
                 if (path === 'authenticator') return Response.json({secret:'TEST-KEY'});
                 if (path === 'verify') { window.enrolled = true; return new Response(null,{status:204}); }
                 if (path === 'iso-list') return Response.json({images:[{name:'test.iso',size:40960}],used:40960,limit:8*2**30});
-                if (path === 'hosts') return Response.json({library:true,hosts:[
+                if (path === 'hosts') return Response.json({account:'fixture',library:true,hosts:[
                     {_id:'node//a',name:'PVE-01',pwr:6,intelamt:{tls:1}},
                     {_id:'node//b',name:'PVE-02',pwr:1,intelamt:{tls:0}}
                 ]});
+                if (path === 'power') return new Response(null,{status:202});
                 if (path === 'groups') return Response.json({groups:[{_id:'mesh//test',name:'Lab'}]});
                 throw new Error('Unexpected request');
             };
@@ -82,6 +83,7 @@ const path = require('node:path');
         await p.fill('#enroll input','123456');
         await p.click('#enroll .primary');
         await p.waitForSelector('#connect:enabled');
+        await p.click('#settings');
         await p.click('#manage');
         await p.waitForSelector('#groups option',{state:'attached'});
         await p.click('#addhost .cancel');
@@ -96,15 +98,18 @@ const path = require('node:path');
         await p.click('#connect');
         assert(await p.isDisabled('#host'));
         assert.equal(await p.evaluate(() => relay.url),'wss://console.test/plugins/vPro-KVM/webrelay.ashx?p=2&host=node//a&port=16995&tls=1&serverauth=1');
-        // Simulate authenticated redirection and a 1024 x 768 RFB display.
-        await p.evaluate(() => {
+        // Simulate authenticated redirection and a 800 x 600 RFB display.
+        const handshake = () => p.evaluate(() => {
             relay.receive([0x41,0,0,0,0,0,0,0]);
             relay.receive(new TextEncoder().encode('RFB 003.008\n'));
             relay.receive([1,1]);
             relay.receive([0,0,0,0]);
-            relay.receive([4,0,3,0,...Array(20).fill(0)]);
+            relay.receive([3,32,2,88,...Array(20).fill(0)]);
         });
+        await handshake();
         await p.waitForSelector('#screen');
+        assert.deepEqual(await p.evaluate(()=>framesSent.find(f=>f[0]===3)), [3,0,0,0,0,0,3,32,2,88]);
+        assert(await p.evaluate(()=>framesSent.some(f=>f[0]===6 && f.at(-2)===2 && f.at(-1)===1)));
         assert.equal(await p.textContent('#status'),'Connected');
         const count = await p.evaluate(() => framesSent.length);
         await p.click('#screen');
@@ -118,12 +123,71 @@ const path = require('node:path');
         assert.deepEqual(await p.evaluate(() => framesSent.slice(-2).map(f => f[1])),[1,0]);
         await p.locator('#keys').getByText('Ctrl',{exact:true}).click();
         await p.locator('#keys').getByText('A',{exact:true}).click();
-        assert.equal(await p.evaluate(() => framesSent.at(-1).length),32);
+        await p.waitForTimeout(140);
+        assert.deepEqual(await p.evaluate(() => framesSent.slice(-2).map(f=>[f.length,f[1]])),[[16,1],[16,0]]);
+        await p.click('#keyboard');
+        await p.evaluate(()=>window.dispatchEvent(new Event('blur')));
+        assert.equal(await p.textContent('#input'),'Input on');
+        await p.click('#power');
+        await p.getByText('Power on + Del',{exact:true}).click();
+        await p.getByText('Confirm power on + del',{exact:true}).click();
+        await p.waitForSelector('#stopKeys');
+        await p.waitForTimeout(500);
+        await p.click('#stopKeys');
+        const delFrames = () => p.evaluate(()=>framesSent.filter(f=>f[0]===4 && f[7]===255).map(f=>f[1]));
+        const pressed = await delFrames();
+        assert(pressed.length >= 4 && pressed.at(-1) === 0);
+        await p.waitForTimeout(400);
+        assert.deepEqual(await delFrames(),pressed);
+        // Power-on never returns pixels. Only the video socket should be replaced.
+        await p.evaluate(()=>window.oldRelay = relay);
+        await p.waitForFunction(()=>relay!==oldRelay && relay.opened,null,{timeout:8500});
+        await handshake();
+        await p.waitForSelector('#screen');
+        assert.equal(await p.textContent('#input'),'Input on');
+        assert.equal(await p.evaluate(()=>requests.filter(x=>x==='power').length),1);
+        // An empty update followed by DesktopSize in the same receive buffer.
+        await p.evaluate(()=>relay.receive([0,0,0,0, 0,0,0,1, 0,0,0,0, 8,0,4,56, 255,255,255,33]));
+        assert.match(await p.textContent('#resolution'),/^2048 × 1080/);
+        const ratio = await p.evaluate(()=> {
+            const c=document.querySelector('#screen'), rect=c.getBoundingClientRect();
+            const parent=c.parentElement;
+            if(rect.width>parent.clientWidth || rect.height>parent.clientHeight) return 0;
+            return rect.width/rect.height;
+        });
+        assert(Math.abs(ratio-2048/1080)<.01);
+        await p.evaluate(()=> {
+            // One white RGB565 pixel at the bottom right corner.
+            relay.receive([0,0,0,1, 7,255,4,55,0,1,0,1,0,0,0,0,255,255]);
+        });
+        assert.equal(await p.evaluate(()=>document.querySelector('#screen').getContext('2d').getImageData(2047,1079,1,1).data[3]),255);
+        await p.selectOption('#scale','2');
+        assert.equal((await p.locator('#screen').boundingBox()).width,4096);
+        await p.selectOption('#scale','fit');
+        // A compressed solid-color ZRLE tile exercises the negotiated video path.
+        const zlib = require('node:zlib');
+        const tile = async block => p.evaluate(bytes=>relay.receive([0,0,0,1, 0,0,0,0, 0,8,0,8,0,0,0,16,0,0,0,bytes.length,...bytes]),[...block]);
+        const block = zlib.deflateRawSync(Buffer.from([1,0,248]), {finishFlush:zlib.constants.Z_SYNC_FLUSH});
+        await tile(block);
+        assert(await p.evaluate(()=>document.querySelector('#screen').getContext('2d').getImageData(1,1,1,1).data[0]>200));
+        await p.click('#settings');
+        await p.click('#redraw');
+        assert.deepEqual(await p.evaluate(()=>framesSent.at(-1)),[3,0,0,0,0,0,8,0,4,56]);
+        await p.click('#input');
+        await p.click('#settings');
+        await p.click('#reopen');
+        await p.waitForFunction(()=>relay.opened);
+        await handshake();
+        assert.equal(await p.textContent('#input'),'View only');
+        await tile(zlib.deflateSync(Buffer.from([1,0,248]), {finishFlush:zlib.constants.Z_SYNC_FLUSH}));
+        assert(await p.evaluate(()=>document.querySelector('#screen').getContext('2d').getImageData(1,1,1,1).data[0]>200));
+        if (process.env.PREVIEW) await p.screenshot({path:process.env.PREVIEW});
         await p.setViewportSize({width:390,height:844});
         assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
         await p.click('#connect');
         assert(await p.isHidden('#screen'));
         assert(await p.isHidden('#keys'));
+        await p.click('#settings');
         await p.click('#media');
         await p.setInputFiles('#image',{name:'test.iso',mimeType:'application/octet-stream',buffer:Buffer.alloc(2048)});
         await p.click('#upload');
@@ -132,9 +196,11 @@ const path = require('node:path');
         assert.equal(await p.inputValue('#duration'),'8');
         await p.click('#iso .primary');
         await p.getByText('480 min left',{exact:false}).waitFor();
+        await p.click('#settings');
         await p.click('#media');
         await p.getByText('Extend to 48 hours',{exact:true}).click();
         await p.getByText('2880 min left',{exact:false}).waitFor();
+        await p.click('#settings');
         await p.click('#media');
         await p.getByText('Detach ISO',{exact:true}).click();
         await p.getByText('Detach',{exact:true}).click();
@@ -156,6 +222,11 @@ const path = require('node:path');
         await p.keyboard.press('Enter');
         assert.equal(await p.evaluate(() => framesSent.at(-1)[0]),0x28);
         await p.click('#connect');
+        await p.click('#account');
+        await p.click('#mfa');
+        await p.getByText('Authenticator enabled',{exact:false}).waitFor();
+        await p.click('#options button');
+        await p.click('#account');
         await p.click('#password');
         await p.fill('#changePassword [name=current]','sample');
         await p.fill('#changePassword [name=new]','test-new-password');
@@ -163,6 +234,7 @@ const path = require('node:path');
         await p.click('#changePassword .primary');
         await p.waitForSelector('#adminError:not(:empty)');
         await p.click('#changePassword .cancel');
+        await p.click('#account');
         await p.click('#logout');
         await p.waitForSelector('#signin');
         assert(await p.isDisabled('#power'));

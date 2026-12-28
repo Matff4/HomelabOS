@@ -17,6 +17,7 @@ appearance();
 setInterval(appearance,10000);
 const host = $('host'), screen = $('screen'), dialog = $('dialog');
 const powers = ['Unknown','Powered on','Sleeping','Sleeping','Deep sleep','Hibernating','Soft off','Present','Off'];
+let account = '';
 let nodes = [], desk, live = false, capture = false, started, timer, pending = false;
 const held = new Map(), modifiers = new Set();
 let mask = 0, x = 0, y = 0;
@@ -40,20 +41,29 @@ function metadata() {
     $('info').textContent = n ? [powers[n.pwr] || 'Power unknown', n.host, n.intelamt.ver && 'ME ' + n.intelamt.ver].filter(Boolean).join('  ·  ') : '';
     $('power').disabled = !secure(n);
     $('connect').disabled = !secure(n);
+    $('redraw').disabled = $('reopen').disabled = !live || !!terminal;
     $('connect').textContent = desk ? 'Disconnect' : 'Connect';
     $('media').disabled = !secure(n) || $('library').hidden;
     $('mode').disabled = !!desk;
     host.disabled = !!desk || !nodes.length;
+}
+function preference() {
+    return 'hos.input.' + JSON.stringify([account, host.value, $('mode').value]);
+}
+function preferredInput() {
+    try { return !!account && localStorage.getItem(preference()) === 'on'; }
+    catch { return false; }
 }
 function ready(message) {
     metadata();
     const n = selected();
     status('Disconnected');
     $('note').textContent = n ? 'Last reported state' : '';
-    if (!n) return empty('No AMT hosts', 'Use Add host to enroll your first Intel AMT device.', 'Refresh', refresh);
+    if (!n) return empty('No AMT hosts', 'Use Settings → Add host to enroll your first Intel AMT device.', 'Refresh', refresh);
     if (!secure(n)) return empty(n.name, 'TLS must be enabled for this controller.', 'Refresh', refresh);
-    if ($('mode').value === 'serial') return empty(n.name, message || 'Serial over LAN starts in view-only mode. Firmware or Linux must send text to the AMT serial port.', 'Connect serial', connect);
-    empty(n.name, message || ([6,8].includes(n.pwr) ? 'Last reported off. Use Power to start this host. Connecting alone will not power it on.' : 'Open the Intel AMT console in view-only mode. Enable input when you’re ready.'), 'Connect to console', connect);
+    const initial = preferredInput() ? 'Input will be enabled.' : 'Starts in view-only mode.';
+    if ($('mode').value === 'serial') return empty(n.name, message || initial + ' Firmware or Linux must send text to the AMT serial port.', 'Connect serial', connect);
+    empty(n.name, message || ([6,8].includes(n.pwr) ? 'Last reported off. Use Power to start this host. Connecting alone will not power it on.' : 'Open the Intel AMT console. ' + initial), 'Connect to console', connect);
 }
 let authorized = false, media = null, generation = 0;
 const admin = $('admin');
@@ -66,6 +76,8 @@ async function api(path, fields = {}) {
 }
 function lock() {
     generation++;
+    account = '';
+    closeMenus();
     pending = authorized = false;
     dialog.close();
     admin.close();
@@ -75,7 +87,7 @@ function lock() {
     stop();
     document.body.classList.add('locked');
     $('discStatus').textContent='';
-    $('media').textContent='ISO';
+    $('settings').classList.remove('mounted');
     $('submit').disabled = false;
 }
 async function refresh(initial = false) {
@@ -92,6 +104,7 @@ async function refresh(initial = false) {
             if (current === generation && admin.open) $('secret').textContent = challenge.secret;
             return;
         }
+        account = data.account || '';
         document.body.classList.remove('locked');
         $('library').hidden = $('upload').hidden = !data.library;
         list([data.hosts]);
@@ -267,7 +280,7 @@ async function discStatus() {
         if (token !== generation || host.value !== id) return;
         const previous = media;
         media = mount && {...mount,id};
-        $('media').textContent = media ? 'Manage ISO' : 'ISO';
+        $('settings').classList.toggle('mounted', !!media);
         $('discStatus').textContent = media ? media.name + ' · ' + media.state + ' · ' +
             Math.max(0, Math.ceil((Date.parse(media.expires)-Date.now())/60000)) + ' min left' : '';
         if (!media && previous?.id===id && previous.state !== 'detaching') $('discStatus').textContent='ISO relay ended';
@@ -315,17 +328,20 @@ $('iso').onsubmit = async e => {
 function list(groups) {
     pending = false;
     const previous = host.value;
+    const wasOff = [6,8].includes(selected()?.pwr);
     nodes = Object.values(groups).flatMap(group => Object.values(group))
         .filter(n => n.intelamt && n.name && /^node\/\/[\w@$-]+$/.test(n._id))
         .sort((a,b) => a.name.localeCompare(b.name));
     const next = nodes.find(n => n._id === previous);
     if (!secure(next)) {
+        cancelBoot();
         dialog.close();
         if (desk) stop();
         media = null;
     }
     host.replaceChildren(...nodes.map(n => new Option(n.name,n._id)));
     if (next) host.value = previous;
+    if (wasOff && next?.pwr === 1 && live && !terminal && !boot && !hasPicture()) watchBoot(false,false);
     if (next && !$('start').hidden && $('start').onclick === connect && secure(next)) {
         metadata();
         $('title').textContent = next.name;
@@ -335,8 +351,9 @@ function list(groups) {
     else metadata();
 }
 host.onchange = () => {
+    cancelBoot();
     media=null;
-    $('media').textContent='ISO';
+    $('settings').classList.remove('mounted');
     $('discStatus').textContent='';
     ready();
     discStatus();
@@ -345,6 +362,169 @@ setInterval(() => { if (!admin.open) refresh(); },20000);
 window.addEventListener('focus', () => { if (!admin.open) refresh(); });
 window.addEventListener('pagehide', lock);
 window.addEventListener('pageshow', event => { if (event.persisted) refresh(true); });
+
+// MeshCentral 1.3.2 RFB adapter. Keep the upstream files shared with MeshCentral intact.
+function configureVideo(video) {
+    video.decimationMode = 1; // Ask AMT to preserve fine text even at high resolutions.
+    video.useZLib = true;
+    video.kvmExtChanged = () => {}; // Enables negotiation in the pinned client.
+    // Start() resets the pinned inflater to expect a zlib header. AMT may
+    // instead begin directly with a raw DEFLATE block. Decide once per stream.
+    const start = video.Start;
+    video.Start = () => {
+        start();
+        const inflater = video.inflate;
+        const inflate = inflater.inflate.bind(inflater);
+        inflater.inflate = data => {
+            const header = (data.charCodeAt(0) << 8) | data.charCodeAt(1);
+            if ((header & 0x0f00) !== 0x0800 || header > 0x78ff || header % 31 !== 0)
+                inflater.inflateReset(-15);
+            inflater.inflate = inflate;
+            return inflate(data);
+        };
+    };
+    const send = video.send, decode = video.ProcessBinaryData;
+    let first = true, idleRequest;
+    video.send = packet => {
+        if (packet.charCodeAt(0) === 3) clearTimeout(idleRequest);
+        if (packet.charCodeAt(0) === 3 && first) {
+            first = false;
+            packet = packet[0] + '\0' + packet.slice(2); // Initial request must include unchanged pixels.
+        }
+        send(packet);
+    };
+    video.ProcessBinaryData = bytes => {
+        decode(bytes);
+        // An update containing zero rectangles strands the decoder at 100.
+        // Consume any following messages already in the same WebSocket frame.
+        if (video.state !== 100) return;
+        const buffered = !!video.acc?.byteLength;
+        do {
+            video.state = 4;
+            if (video.acc?.byteLength) decode(new Uint8Array(0));
+        } while (video.state === 100);
+        if (!buffered && !video.acc && video.state === 4) {
+            clearTimeout(idleRequest);
+            idleRequest = setTimeout(() => {
+                if (desk?.m === video && live && video.state === 4 && !video.acc)
+                    requestFrame(true);
+            },100);
+        }
+    };
+}
+function requestFrame(incremental = false) {
+    if (!live || terminal || !screen.width || !screen.height) return;
+    desk.m.send(String.fromCharCode(3,Number(incremental),0,0,0,0) +
+        ShortToStr(screen.width) + ShortToStr(screen.height));
+}
+const viewport = screen.parentElement;
+function layoutVideo() {
+    if (screen.hidden || !screen.width || !screen.height) return;
+    const mode = $('scale').value;
+    const fit = mode === 'fit';
+    viewport.style.overflow = fit ? 'hidden' : 'auto';
+    const scale = fit ? Math.min(viewport.clientWidth/screen.width,viewport.clientHeight/screen.height) : Number(mode);
+    screen.style.width = Math.floor(screen.width*scale) + 'px';
+    screen.style.height = Math.floor(screen.height*scale) + 'px';
+    screen.classList.toggle('zoom',scale > 1);
+    $('resolution').textContent = screen.width + ' × ' + screen.height + ' · ' + Math.round(100*scale) + '%';
+    if (fit) viewport.scrollTo(0,0);
+}
+new ResizeObserver(layoutVideo).observe(viewport);
+
+// Recover the video connection only. Never replay a power command or touch IDER.
+let boot;
+function cancelBoot() {
+    clearInterval(boot?.timer);
+    boot = null;
+}
+function hasPicture() {
+    // Sample only during boot, locally. Never persist or transmit the console image.
+    const probe = document.createElement('canvas');
+    probe.width = 256;
+    probe.height = 144;
+    const ctx = probe.getContext('2d');
+    ctx.drawImage(screen,0,0,probe.width,probe.height);
+    return ctx.getImageData(0,0,probe.width,probe.height).data.some((v,i) => i%4!==3 && v>16);
+}
+function reopenVideo() {
+    if (!desk || terminal) return;
+    stop(undefined,true);
+    connect();
+}
+function relayEnded(message) {
+    if (!boot || boot.id !== host.value || terminal || boot.retries >= 3) return stop(message);
+    stop(undefined,true);
+    status('Waiting for video','wait');
+    $('start').textContent = 'Cancel recovery';
+    $('start').onclick = () => stop();
+}
+function watchBoot(bios, clearOld = true) {
+    cancelBoot();
+    const id = host.value;
+    if (!desk || terminal) return;
+    const since = Date.now();
+    const state = boot = {id,retries:0};
+    // Drop the pre-boot image so it cannot make a stuck session look live.
+    if (live && clearOld) screen.getContext('2d').clearRect(0,0,screen.width,screen.height);
+    requestFrame();
+    if (bios) repeatDel();
+    let nextTry = 5000, nextDraw = 1500;
+    state.timer = setInterval(() => {
+        const elapsed = Date.now()-since;
+        if (!authorized || id !== host.value || terminal || elapsed >= 45000) {
+            if (!desk) stop('Video recovery timed out. Check host power and reconnect.');
+            else if (live && !terminal) status('No picture · check display','wait');
+            return cancelBoot();
+        }
+        if (!desk) {
+            if (++state.retries > 3) return stop('Video unavailable. Check the controller and reconnect.');
+            connect();
+            nextTry = elapsed+10000;
+            return;
+        }
+        if (!live) {
+            if (elapsed >= nextTry + 5000 && state.retries < 3) {
+                state.retries++;
+                nextTry = elapsed+10000;
+                reopenVideo();
+            }
+            return;
+        }
+        if (elapsed < nextDraw) return;
+        if (hasPicture()) {
+            status('Connected','live');
+            cancelBoot();
+            return;
+        }
+        nextDraw = elapsed+2500;
+        if (elapsed >= nextTry && state.retries < 3 && !repeatUntil) {
+            state.retries++;
+            nextTry = elapsed+10000;
+            reopenVideo();
+        } else requestFrame();
+    },1000);
+}
+$('redraw').onclick = () => requestFrame();
+$('reopen').onclick = () => { cancelBoot(); reopenVideo(); };
+
+function closeMenus() {
+    for (const panel of document.querySelectorAll('.pop:popover-open')) panel.hidePopover();
+}
+for (const trigger of document.querySelectorAll('[popovertarget]')) {
+    const panel = trigger.popoverTargetElement;
+    panel.onbeforetoggle = e => {
+        if (e.newState !== 'open') return;
+        release();
+        const rect = trigger.getBoundingClientRect();
+        panel.style.right = Math.max(6, Math.min(innerWidth-222, innerWidth-rect.right))+'px';
+        panel.style.top = Math.min(innerHeight-164,rect.bottom+6)+'px';
+    };
+    panel.addEventListener('click', closeMenus, true);
+}
+window.addEventListener('resize',closeMenus);
+$('mfa').onclick = () => menu('Multi-factor authentication','Authenticator enabled for ' + account +
+    '. An authenticator code is required at sign-in. Contact your administrator before changing devices.');
 
 let terminal, resize, serialHint;
 function serialModule() {
@@ -371,8 +551,10 @@ function serialModule() {
         }
     };
 }
-$('mode').onchange = () => ready();
-function stop(message) {
+$('mode').onchange = () => { cancelBoot(); ready(); };
+function stop(message, recovering = false) {
+    if (!recovering) cancelBoot();
+    closeMenus();
     clearTimeout(serialHint);
     resize?.disconnect();
     terminal?.dispose();
@@ -391,6 +573,7 @@ function stop(message) {
         old.Stop();
     }
     screen.hidden = true;
+    viewport.style.overflow = 'auto';
     screen.width = 0;
     $('empty').hidden = false;
     $('resolution').textContent = '';
@@ -403,6 +586,7 @@ function connect() {
     try {
         const serial = $('mode').value === 'serial';
         const video = serial ? serialModule() : CreateAmtRemoteDesktop('screen');
+        if (!serial) configureVideo(video);
         const relay = desk = CreateAmtRedirect(video, null);
         started = Date.now();
         metadata();
@@ -413,21 +597,25 @@ function connect() {
             $('note').textContent = (live ? 'Session ' : 'Waiting for AMT · ') + Math.floor(seconds/60) + 'm ' + seconds%60 + 's';
             if (!live && seconds >= 120) stop('AMT timed out. Check power, TLS redirection and the network before retrying.');
         },1000);
-        video.onScreenSizeChange = (_,w,h) => {
+        video.onScreenSizeChange = () => {
             if (desk !== relay) return;
-            screen.style.setProperty('--ratio',w/h);
-            $('resolution').textContent = w + ' × ' + h;
+            // MeshCentral 1.3.2 passes the original ServerInit dimensions on resize.
+            video.ScreenWidth = screen.width;
+            video.ScreenHeight = screen.height;
+            layoutVideo();
         };
         relay.onStateChanged = (_,state) => {
             if (desk !== relay) return;
-            if (state === 0) return stop('Session ended. Check host power, permissions and AMT redirection.');
+            if (state === 0) return relayEnded('Session ended. Check host power, permissions and AMT redirection.');
             if (state !== 3) return;
             live = true;
+            metadata();
             $('empty').hidden = true;
             if (serial) {
                 $('serial').hidden = false;
                 $('input').disabled = false;
                 status('Serial connected','live');
+                input(preferredInput());
                 serialHint = setTimeout(() => {
                     $('resolution').textContent = 'No data yet. Check host serial redirection or enable input and press Enter.';
                 },6000);
@@ -435,16 +623,18 @@ function connect() {
             }
             screen.hidden = false;
             $('scale').disabled = $('input').disabled = false;
+            layoutVideo();
+            input(preferredInput());
             status('Connected','live');
         };
         relay.Start(n._id,16995,'*','*',1);
         relay.socket.onclose = () => {
-            if (desk === relay) stop('Relay closed. Check AMT power, TLS and KVM availability.');
+            if (desk === relay) relayEnded('Relay closed. Check AMT power, TLS and KVM availability.');
         };
     } catch { stop('Console client unavailable. Check the session and client version.'); }
 }
 $('connect').onclick = () => desk ? stop() : connect();
-$('scale').onclick = () => { $('scale').textContent = screen.classList.toggle('fit') ? '1:1' : 'Fit'; };
+$('scale').onchange = () => { layoutVideo(); if (capture) screen.focus(); };
 $('full').onclick = async () => {
     try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); }
     catch { $('note').textContent = 'Fullscreen unavailable'; }
@@ -466,26 +656,43 @@ function menu(title, description, choices = []) {
 }
 $('help').onclick = () => menu('Connected with a black screen?', 'Check host power first. For headless boots, enable display emulation in firmware if available, or leave an HDMI EDID emulator attached to the integrated display output before the next planned boot. Reconnecting cannot initialize a powered-down GPU.');
 $('power').onclick = () => {
-    const n = selected();
+    const n = selected(), target = desk;
     if (!secure(n)) return;
+    const actions = [['Power on',302],['Reset',310],['Hard off',308]];
+    if (live && capture && !terminal && [6,8].includes(n.pwr)) actions.splice(1,0,['Power on + Del',302,true]);
     menu('Power · ' + n.name,'Last reported state — ' + (powers[n.pwr] || 'Unknown') + '. Verify the host before continuing.',
-        [['Power on',302],['Reset',310],['Hard off',308]].map(([label,actiontype]) => [label,() =>
-            menu(label + ' ' + n.name + '?', (n.host || n.name) + (actiontype === 302 ? ' will receive a power-on request.' : ' may immediately interrupt guests and lose unsaved data.'), [
+        actions.map(([label,actiontype,bios]) => [label,() => {
+            const warning = bios ? ' will receive a power-on request and repeated Delete presses for up to 12 seconds. Stop as soon as setup opens.' :
+                actiontype === 302 ? ' will receive a power-on request.' : ' may immediately interrupt guests and lose unsaved data.';
+            menu(label + ' ' + n.name + '?', (n.host || n.name) + warning, [
                 ['Confirm ' + label.toLowerCase(),async () => {
                     if (selected()?._id !== n._id || !secure(selected())) return;
+                    if (bios && (desk !== target || !live || !capture || ![6,8].includes(selected().pwr))) return;
+                    const current = generation;
+                    cancelBoot();
                     try {
                         await api('power',{id:n._id,op:actiontype});
-                        menu('Power request sent','Verify the resulting power state before retrying.');
+                        if (current !== generation || host.value !== n._id || target !== desk) return;
+                        if (actiontype !== 308 && desk && !terminal) {
+                            status('Power request sent · waiting for video','wait');
+                            watchBoot(bios);
+                        } else menu('Power request sent','Verify the resulting power state before retrying.');
                     } catch { if (authorized) menu('Request failed','Check your permissions and host state.'); }
                 },'danger']
-            ]), actiontype === 302 ? '' : 'danger']));
+            ]);
+        }, actiontype === 302 ? '' : 'danger']));
 };
 
 function pointer() {
     desk.m.send(String.fromCharCode(5,mask) + ShortToStr(x) + ShortToStr(y));
 }
+let moveFrame = 0;
 function release() {
-    if (capture && live) {
+    cancelAnimationFrame(moveFrame);
+    moveFrame = 0;
+    stopRepeat();
+    endTap();
+    if (capture && live && desk?.protocol === 2) {
         for (const k of [...held.values()].reverse()) desk.m.sendkey(k,0);
         if (mask) { mask = 0; pointer(); }
     }
@@ -505,25 +712,40 @@ function input(enabled) {
     if (terminal) {
         terminal.options.disableStdin = !capture;
         if (capture) terminal.focus();
-    } else if (capture) screen.focus();
+    } else if (capture) screen.focus({preventScroll:true});
 }
-$('input').onclick = () => input(!capture);
+$('input').onclick = () => {
+    input(!capture);
+    try { if (account) localStorage.setItem(preference(),capture ? 'on' : 'off'); } catch {}
+};
 $('keyboard').onclick = () => {
     release();
     $('keys').hidden = !$('keys').hidden;
     $('keyboard').ariaPressed = String(!$('keys').hidden);
+    screen.focus({preventScroll:true});
 };
-window.addEventListener('blur', () => input(false));
+window.addEventListener('blur', release);
+document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
 screen.onblur = release;
 screen.oncontextmenu = e => e.preventDefault();
 function mouse(e) {
     if (!capture || !live) return;
-    if (e.type === 'pointerdown') { screen.focus(); screen.setPointerCapture(e.pointerId); }
+    if (e.type === 'pointerdown') { stopRepeat(); endTap(); screen.focus({preventScroll:true}); screen.setPointerCapture(e.pointerId); }
     const rect = screen.getBoundingClientRect();
     const pos = (a,size) => Math.max(0,Math.min(size-1,Math.floor(a*size)));
     x = pos((e.clientX-rect.left)/rect.width,screen.width);
     y = pos((e.clientY-rect.top)/rect.height,screen.height);
     mask = (e.buttons & 1) | ((e.buttons & 2)<<1) | ((e.buttons & 4)>>1);
+    if (e.type === 'pointermove') {
+        // Coalesce high-rate motion only. Never delay mouse buttons or key events.
+        if (!moveFrame) moveFrame = requestAnimationFrame(() => {
+            moveFrame = 0;
+            if (live && capture) pointer();
+        });
+        return;
+    }
+    cancelAnimationFrame(moveFrame);
+    moveFrame = 0;
     pointer();
 }
 screen.onpointermove = screen.onpointerdown = screen.onpointerup = mouse;
@@ -547,6 +769,8 @@ const symbol = label => symbols[label] || (label.length === 1 ? label.charCodeAt
 screen.onkeydown = e => {
     if (!capture) return;
     e.preventDefault();
+    stopRepeat();
+    endTap();
     if (e.ctrlKey && e.altKey && e.key === 'Delete') return confirmReset();
     const k = symbol(names[e.key] || e.key);
     if (!k || k > 255 && e.key.length === 1 || e.repeat) return;
@@ -559,12 +783,46 @@ screen.onkeyup = e => {
     if (held.has(e.code)) desk.m.sendkey(held.get(e.code),0);
     held.delete(e.code);
 };
-function chord(keys) {
-    if (!live || !capture) return;
-    const codes = keys.map(symbol);
-    desk.m.sendkey([...codes.map(k => [k,1]),...codes.reverse().map(k => [k,0])]);
-    release();
+let tap = null, repeatTimer, repeatUntil = 0;
+function endTap() {
+    if (!tap) return;
+    const {relay,codes,timer} = tap;
+    tap = null;
+    clearTimeout(timer);
+    if (relay === desk && live) relay.m.sendkey(codes.slice().reverse().map(k => [k,0]));
 }
+function tapKeys(keys) {
+    if (!live || !capture || terminal) return;
+    endTap();
+    const codes = keys.map(symbol);
+    desk.m.sendkey(codes.map(k => [k,1]));
+    // Firmware polls the virtual keyboard. Make the press observable across polls.
+    tap = {relay:desk,codes,timer:setTimeout(endTap,90)};
+}
+function chord(keys) {
+    release();
+    tapKeys(keys);
+    if (capture) screen.focus({preventScroll:true});
+}
+function stopRepeat() {
+    clearInterval(repeatTimer);
+    repeatUntil = 0;
+    $('stopKeys').hidden = true;
+}
+function repeatDel() {
+    if (!live || !capture || terminal || document.hidden) return;
+    release();
+    repeatUntil = Date.now()+12000;
+    $('stopKeys').hidden = false;
+    const tick = () => {
+        if (!capture || !live || Date.now() >= repeatUntil || document.hidden) return release();
+        $('stopKeys').textContent = 'Stop Del · ' + Math.ceil((repeatUntil-Date.now())/1000) + 's';
+        tapKeys(['Del']);
+    };
+    repeatTimer = setInterval(tick,350);
+    tick();
+}
+$('stopKeys').onclick = release;
 function confirmReset() {
     const target = desk;
     menu('Send Ctrl+Alt+Del to ' + selected().name + '?','This may immediately reboot the host.',[
@@ -572,6 +830,7 @@ function confirmReset() {
 }
 $('shortcut').onclick = () => menu('Shortcuts · ' + selected().name,'Send a key sequence to the remote console.',[
     ...['Esc','F2','F11','F12','Del','Alt+Tab','Ctrl+Alt+F2'].map(label => [label,() => chord(label.split('+'))]),
+    ['Repeat Del · 12s',repeatDel],
     ['Ctrl+Alt+Del',confirmReset,'danger']]);
 for (const labels of ['Esc F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 Del','1 2 3 4 5 6 7 8 9 0 - = Backspace',
     'Tab q w e r t y u i o p [ ] \\', "a s d f g h j k l ; ' Enter", 'Shift z x c v b n m , . / ↑ End','Ctrl Super Alt Space Home ← ↓ →']) {

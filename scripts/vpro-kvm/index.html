@@ -27,7 +27,10 @@ nav{margin-left:auto}
 svg{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;width:18px;height:18px}
 main{container-type:size;flex:1;min-height:0;display:grid;grid-template:100%/100%;overflow:auto;background:black}
 canvas{margin:auto;touch-action:none;outline:none}
-canvas.fit{max-height:100%;max-width:100%;height:auto;width:min(100cqw,100cqh * var(--ratio,1))}
+canvas{display:block;max-width:none;max-height:none;flex:none}
+canvas.zoom{image-rendering:pixelated}
+#scale{font-variant-numeric:tabular-nums}
+#stopKeys{color:var(--ink);border-color:currentColor}
 canvas:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 #empty{display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:18px;background:radial-gradient(ellipse at 50% 45%,#21233180,transparent 65%),radial-gradient(#282a38 1px,transparent 1px) 0 0/22px 22px,#11121a;min-height:250px}
 #empty svg{color:var(--ink);width:64px;height:64px;stroke-width:1.2}
@@ -66,7 +69,24 @@ small{color:var(--muted);font-weight:400}
 [role=alert]:not(:empty){margin-top:14px;color:#ffaaa1}
 #secret{display:block;overflow-wrap:anywhere;user-select:all;color:var(--ink)}
 #admin{width:min(430px,94vw)}
-@media(max-width:1250px){nav{width:100%;flex-wrap:nowrap;overflow-x:auto}nav button{white-space:nowrap}}
+@media(max-width:1280px){nav{width:100%;flex-wrap:nowrap;overflow-x:auto}nav button{white-space:nowrap}}
+@media(min-width:1050px) and (max-width:1450px){
+  header{gap:6px;padding:8px 12px}
+  header button,header select{font-size:13px;padding:6px 9px}
+  .brand span{display:none}
+  nav{width:auto;gap:6px}
+}
+header select{min-width:0}
+#host{max-width:min(24vw,200px)}
+.pop{position:fixed;inset:auto;margin:0;padding:6px;width:210px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:inherit;box-shadow:0 12px 36px #0005}
+.pop:popover-open{display:grid;gap:4px}
+.pop button{justify-content:flex-start;background:none;border-color:transparent}
+.pop button:hover{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.pop button+button:last-child{border-top-color:var(--line)}
+[popovertarget]::after{content:"";width:6px;height:6px;transform:rotate(45deg);border:solid currentColor;border-width:0 1.5px 1.5px 0;margin:-3px 1px 0 3px}
+#settings.mounted::before{content:"";width:7px;height:7px;background:var(--ink);border-radius:50%}
+@media(max-width:700px){header{flex-wrap:wrap}nav{width:100%;flex-wrap:wrap}header button,header select{min-height:32px;padding:5px 8px}#host{max-width:32vw}#discStatus{max-width:100%}}
+
 #serial{height:100%;width:100%;padding:10px;overflow:hidden}
 #serial .xterm{height:100%}
 #library{border-bottom:1px solid var(--line);padding-bottom:16px}
@@ -162,13 +182,22 @@ html.light{color-scheme:light;--surface:#e6e9f0;--muted:#575c71;--line:#c5cad7;-
 <button id="input" disabled aria-pressed="false">View only</button>
 <button id="keyboard" disabled aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M8 15h8"/></svg>Keyboard</button>
 <button id="shortcut" disabled>Shortcuts</button>
-<button id="scale" disabled>1:1</button>
+<select id="scale" aria-label="Video zoom" disabled><option value="fit">Fit</option><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option></select>
 <button id="full" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button>
 <button id="power" disabled><svg viewBox="0 0 24 24"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>Power</button>
-<button id="media" disabled>ISO</button>
+<button id="settings" popovertarget="settingsPanel">Settings</button>
+<button id="account" popovertarget="accountPanel">Account</button>
+<div class="pop" id="settingsPanel" popover>
+<button id="redraw" disabled>Refresh video</button>
+<button id="reopen" disabled>Reconnect video</button>
+<button id="media" disabled>Manage ISO</button>
 <button id="manage">Add host</button>
-<button id="password">Password</button>
+</div>
+<div class="pop" id="accountPanel" popover>
+<button id="password">Change password</button>
+<button id="mfa">MFA status</button>
 <button id="logout">Sign out</button>
+</div>
 </nav>
 </header>
 <main>
@@ -179,9 +208,9 @@ html.light{color-scheme:light;--surface:#e6e9f0;--muted:#575c71;--line:#c5cad7;-
 <div class="actions"><button class="primary" id="start" hidden>Connect</button></div>
 </section>
 <div id="serial" hidden aria-label="Serial over LAN"></div>
-<canvas id="screen" class="fit" tabindex="0" aria-label="Intel AMT remote display" hidden></canvas>
+<canvas id="screen" tabindex="0" aria-label="Intel AMT remote display" hidden></canvas>
 </main>
 <section id="keys" aria-label="On-screen keyboard" hidden></section>
-<footer><span id="status" role="status">Checking session</span><span id="info"></span><span id="discStatus"></span><span id="resolution"></span><span id="note"></span><button id="help">No video?</button></footer>
+<footer><span id="status" role="status">Checking session</span><span id="info"></span><span id="discStatus"></span><span id="resolution"></span><button id="stopKeys" hidden>Stop Del</button><span id="note"></span><button id="help">No video?</button></footer>
 <dialog id="dialog"><h2 id="heading"></h2><p id="description"></p><div id="options" class="actions"></div></dialog>
 </body></html>
