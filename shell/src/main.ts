@@ -16,7 +16,6 @@ import {
   computeGridCapacity,
   getBrowserViewport,
   getPhysicalDisplay,
-  taskbarHeight,
 } from './geometry';
 import { startDisplayIdle } from './display-idle';
 import { Modals } from './modals';
@@ -109,8 +108,7 @@ async function boot(): Promise<void> {
     document.body.dataset.shellReady = '1';
     document.body.dataset.coreVersion = platform.core_version;
     document.body.dataset.pluginApiVersion = String(platform.plugin_api_version);
-    const tbH = taskbarHeight(config);
-    const capacity = computeGridCapacity(physical.width, physical.height, tbH);
+    const capacity = computeGridCapacity(physical.width, physical.height);
     document.body.dataset.gridCapacity = `${capacity.cols}x${capacity.rows}`;
     document.body.dataset.physicalDisplay = `${physical.width}x${physical.height}`;
     document.getElementById('boot-error')?.remove();

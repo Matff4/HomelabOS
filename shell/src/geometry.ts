@@ -2,9 +2,8 @@ import type { DisplayInfo, LayoutItem, PlatformInfo, SystemConfig, SystemStats }
 
 const BAR_HEIGHT: Record<string, number> = { small: 36, medium: 48, big: 64 };
 
-/** Square 1×1 tile size bounds (px). */
+/** Target tile size used for physical panel capacity. */
 export const MIN_CELL = 90;
-export const MAX_CELL = 130;
 const MIN_COLS = 4;
 export const MAX_PANES = 8;
 const MAX_COLS = 16;
@@ -59,80 +58,15 @@ export function workspaceDims(
   };
 }
 
-export function gridWidth(cols: number, cell: number, gap = GRID_GAP): number {
-  return cols * cell + gap * (cols + 1);
-}
-
-export function gridHeight(rows: number, cell: number, gap = GRID_GAP): number {
-  return rows * cell + gap * (rows + 1);
-}
-
-function rowsThatFit(workspaceH: number, cell: number, gap = GRID_GAP): number {
-  return Math.max(1, Math.floor((workspaceH + gap) / (cell + gap)));
-}
-
-/** Max columns that can fit at MIN_CELL on this workspace width. */
-export function maxColsForWorkspace(workspaceW: number): number {
-  const limit = Math.floor((workspaceW + GRID_GAP) / (MIN_CELL + GRID_GAP));
-  return Math.max(MIN_COLS, Math.min(MAX_COLS, limit));
-}
-
-/**
- * Largest integer square cell for cols×rows, or null if nothing fits in [MIN_CELL, MAX_CELL].
- * Never clamps up — invalid geometry must be rejected by the caller.
- */
-export function fitSquareCell(
-  workspaceW: number,
-  workspaceH: number,
-  cols: number,
-  rows: number,
-): number | null {
-  const maxFromW = (workspaceW - GRID_GAP * (cols + 1)) / cols;
-  const maxFromH = (workspaceH - GRID_GAP * (rows + 1)) / rows;
-  let cell = Math.floor(Math.min(maxFromW, maxFromH));
-
-  if (cell > MAX_CELL) cell = MAX_CELL;
-  if (cell < MIN_CELL) return null;
-
-  while (cell >= MIN_CELL && gridWidth(cols, cell) > workspaceW + 0.5) cell -= 1;
-  while (cell >= MIN_CELL && gridHeight(rows, cell) > workspaceH + 0.5) cell -= 1;
-
-  return cell >= MIN_CELL ? cell : null;
-}
-
-/** Physical panel → grid capacity (prefer denser valid layouts). */
-export function computeGridCapacity(
-  physicalW: number,
-  physicalH: number,
-  taskbarH: number,
-): GridCapacity {
-  const { workspaceW, workspaceH } = workspaceDims(physicalW, physicalH, taskbarH);
-  const colLimit = maxColsForWorkspace(workspaceW);
-
-  let best: GridCapacity = { cols: Math.min(12, colLimit), rows: 1 };
-  let bestDensity = 0;
-
-  for (let cols = colLimit; cols >= MIN_COLS; cols--) {
-    let rows = rowsThatFit(workspaceH, MIN_CELL);
-    while (rows >= 1) {
-      const cell = fitSquareCell(workspaceW, workspaceH, cols, rows);
-      if (cell !== null) {
-        const density = cols * rows;
-        if (density > bestDensity) {
-          bestDensity = density;
-          best = { cols, rows };
-        }
-        break;
-      }
-      rows -= 1;
-    }
-  }
-
-  if (bestDensity > 0) return best;
-
-  const cols = Math.min(12, colLimit);
-  const rows = Math.max(1, rowsThatFit(workspaceH, MIN_CELL));
-  return { cols, rows };
+/** Choose a stable layout at the smallest taskbar size. A larger bar
+ * compresses the rendered rows without changing saved tile coordinates. */
+export function computeGridCapacity(physicalW: number, physicalH: number): GridCapacity {
+  const { workspaceW, workspaceH } = workspaceDims(physicalW, physicalH, BAR_HEIGHT.small);
+  const count = (pixels: number) => Math.floor((pixels - GRID_GAP) / (MIN_CELL + GRID_GAP));
+  return {
+    cols: Math.max(MIN_COLS, Math.min(MAX_COLS, count(workspaceW))),
+    rows: Math.max(1, count(workspaceH)),
+  };
 }
 
 /** Render viewport → cell size (cols/rows from physical capacity). */
@@ -143,10 +77,9 @@ export function computeGridSpec(
   taskbarH: number,
 ): GridSpec {
   const { workspaceW, workspaceH } = workspaceDims(renderW, renderH, taskbarH);
-  const cell =
-    fitSquareCell(workspaceW, workspaceH, capacity.cols, capacity.rows) ??
-    fitSquareCell(workspaceW, workspaceH, capacity.cols, 1) ??
-    MIN_CELL;
+  // GridStack already insets each tile by TILE_MARGIN. Adding separate gaps
+  // to the row pitch would count that spacing twice.
+  const cell = Math.min(Math.round(workspaceW / capacity.cols), Math.floor(workspaceH / capacity.rows));
 
   return {
     cols: capacity.cols,
@@ -156,7 +89,7 @@ export function computeGridSpec(
     workspaceW,
     workspaceH,
     taskbarH,
-    gridPixelH: gridHeight(capacity.rows, cell),
+    gridPixelH: capacity.rows * cell,
   };
 }
 

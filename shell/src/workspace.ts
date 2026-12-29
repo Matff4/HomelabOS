@@ -20,8 +20,6 @@ import {
   findEmptyCell,
   getBrowserViewport,
   gridCapacityKey,
-  gridHeight,
-  MIN_CELL,
   resolveLayoutCollisions,
   TILE_MARGIN,
   taskbarHeight,
@@ -92,7 +90,7 @@ export class Workspace {
     this.paneCount = this.resolvePaneCount(config, layout);
     this.components = new Map((await fetchComponents()).map((c) => [c.id, c]));
 
-    const capacity = this.currentCapacity(config);
+    const capacity = this.currentCapacity();
     this.layout = resolveLayoutCollisions(
       layout.map((item) => clampLayoutItem(item, capacity)),
       capacity,
@@ -128,10 +126,11 @@ export class Workspace {
     this.config = config;
     this.paneCount = this.resolvePaneCount(config, this.layout);
     const nextBar = taskbarHeight(config);
-    if (nextBar !== prevBar || prevPanes !== this.paneCount) {
+    if (prevPanes !== this.paneCount) {
       this.renderGrid();
       return;
     }
+    if (nextBar !== prevBar) this.applySpecToAllGrids(this.currentSpec(config));
     this.broadcastTheme();
     this.refreshWidgetTitles();
   }
@@ -312,12 +311,12 @@ export class Workspace {
     return Math.min(MAX_PANES, Math.max(1, fromConfig, fromLayout));
   }
 
-  private currentCapacity(config: SystemConfig): GridCapacity {
-    return computeGridCapacity(this.physicalW, this.physicalH, taskbarHeight(config));
+  private currentCapacity(): GridCapacity {
+    return computeGridCapacity(this.physicalW, this.physicalH);
   }
 
   private currentSpec(config: SystemConfig): GridSpec {
-    const capacity = this.currentCapacity(config);
+    const capacity = this.currentCapacity();
     return computeGridSpec(capacity, this.renderW, this.renderH, taskbarHeight(config));
   }
 
@@ -336,7 +335,7 @@ export class Workspace {
       return;
     }
 
-    if (!this.spec || next.cellH !== this.spec.cellH) {
+    if (!this.spec || next.cellH !== this.spec.cellH || next.workspaceW !== this.spec.workspaceW) {
       this.applySpecToAllGrids(next);
     }
   }
@@ -351,10 +350,8 @@ export class Workspace {
     this.grids.clear();
     this.gridEls.clear();
 
-    const capacity = this.currentCapacity(this.config);
+    const capacity = this.currentCapacity();
     const spec = computeGridSpec(capacity, this.renderW, this.renderH, taskbarHeight(this.config));
-    const capacityChanged =
-      !this.capacity || gridCapacityKey(capacity) !== gridCapacityKey(this.capacity);
 
     this.capacity = capacity;
     this.spec = spec;
@@ -385,12 +382,6 @@ export class Workspace {
 
     this.applyPaneTransform();
     this.onPaneChange(this.activePane, this.paneCount);
-
-    if (capacityChanged) {
-      requestAnimationFrame(() => this.syncAllSquareCellSizes());
-    } else {
-      requestAnimationFrame(() => this.syncAllSquareCellSizes());
-    }
   }
 
   private buildPane(pane: number, spec: GridSpec): void {
@@ -565,29 +556,6 @@ export class Workspace {
     gridEl.style.height = `${spec.gridPixelH}px`;
   }
 
-  private syncAllSquareCellSizes(): void {
-    if (!this.spec) return;
-    this.grids.forEach((grid, pane) => {
-      const gridEl = this.gridEls.get(pane);
-      if (!gridEl) return;
-
-      const colW = grid.cellWidth();
-      if (!colW || colW < MIN_CELL - 2) return;
-
-      const cell = Math.round(colW);
-      if (Math.abs(cell - this.spec!.cellH) < 1) return;
-
-      this.spec = {
-        ...this.spec!,
-        cellH: cell,
-        gridPixelH: gridHeight(this.spec!.rows, cell, this.spec!.gap),
-      };
-      grid.cellHeight(cell);
-      applyGridSpecToDocument(this.spec);
-      gridEl.style.height = `${this.spec.gridPixelH}px`;
-    });
-  }
-
   private applySpecToAllGrids(spec: GridSpec): void {
     this.spec = spec;
     applyGridSpecToDocument(spec);
@@ -598,7 +566,6 @@ export class Workspace {
       grid.cellHeight(spec.cellH);
       grid.margin(TILE_MARGIN);
     });
-    requestAnimationFrame(() => this.syncAllSquareCellSizes());
   }
 
   private mountUnavailable(item: LayoutItem, grid: GridStack): void {

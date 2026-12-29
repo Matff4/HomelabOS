@@ -116,6 +116,27 @@ async function test(page, base) {
   assert((await page.request.put(layoutUrl, {data:[...original,...tiles]})).ok());
   await page.reload();
   await page.waitForSelector('body[data-shell-ready]');
+  const beforeBar = await (await page.request.get(layoutUrl)).json();
+  for (const height of ['big','medium']) {
+    await page.locator('#btn-settings').click();
+    await page.locator('.settings-tile').filter({hasText:'Appearance'}).click();
+    await page.selectOption('#settings-form [name=barHeight]',height);
+    await page.locator('button[form=settings-form]').click();
+    await page.locator('body.bar-'+height).waitFor();
+    for (const reload of [false,true]) {
+      if (reload) await page.reload();
+      await page.waitForSelector('body[data-shell-ready]');
+      assert.equal(await page.getAttribute('body','data-grid-capacity'),'12x3');
+      const rackCell = page.locator('iframe[title="Rack Power"]');
+      assert(await rackCell.evaluate(el=>{
+        const tile=el.closest('.grid-stack-item');
+        const grid=tile.closest('.grid-stack');
+        return tile.getAttribute('gs-y')==='1' && tile.getAttribute('gs-h')==='2' &&
+          tile.getBoundingClientRect().bottom<=grid.closest('.grid-stage').getBoundingClientRect().bottom;
+      }), 'third row stays visible after taskbar resize');
+      assert.deepEqual(await (await page.request.get(layoutUrl)).json(),beforeBar);
+    }
+  }
   const rack = page.frameLocator('iframe[title="Rack Power"]');
   await rack.getByText('81.3', {exact:true}).waitFor();
   assert.equal(await rack.locator('html.light').evaluate(el=>el.style.getPropertyValue('--accent')),'#a6e3a1');
