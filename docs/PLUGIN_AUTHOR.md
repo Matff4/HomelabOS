@@ -87,6 +87,8 @@ Validated against `PluginManifest` (`core/models/manifest.py`). Minimal example:
 | `components[].action_mode` | `momentary`, `toggle` or `confirm` (`action` only) |
 | `components[].settings` | Declarative fields for manifest-based settings form (`widget`) |
 
+The shell serves the full [Material Symbols Rounded](https://developers.google.com/fonts/docs/material_symbols) font locally. Manifest icons use ligature names such as `power_settings_new`. No internet connection is required. The bundled Google Fonts v392 WOFF2 uses optical size 24, weight 400, fill 1 and grade 0. Its Apache 2.0 license ships at `/assets/material-symbols-LICENSE.txt`.
+
 Reference plugins live under [tests/fixtures/apps](../tests/fixtures/apps) for integration tests only. See [GPIO](GPIO.md) and [SmartPDU](SMART_PDU.md) for real services and consumers.
 
 ---

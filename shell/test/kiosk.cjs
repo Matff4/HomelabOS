@@ -16,7 +16,13 @@ async function test(page, base) {
   const errors = [];
   page.on('pageerror', err => errors.push(err.message));
   page.setDefaultTimeout(7500);
-  await page.route('https://fonts.**/*', route => route.abort());
+  const external = [];
+  await page.route(/^https?:\/\//, route => {
+    const url = new URL(route.request().url());
+    if (url.origin === base) return route.continue();
+    external.push(url.origin);
+    return route.abort();
+  });
   await page.clock.install();
   const panelActions = [];
   let failWake = false;
@@ -28,8 +34,32 @@ async function test(page, base) {
     }
     return route.fulfill({ json: { ok: true } });
   });
-  await page.goto(base + '/?kiosk=true');
+  const fontRequests = [];
+  page.on('request', request => {
+    if (request.url().endsWith('.woff2')) fontRequests.push(request.url());
+  });
+  const [font] = await Promise.all([
+    page.waitForResponse(r => r.url().startsWith(base + '/assets/material-symbols-rounded-') && r.url().endsWith('.woff2')),
+    page.goto(base + '/?kiosk=true'),
+  ]);
+  assert.equal(font.status(), 200);
+  assert.equal((await font.body()).subarray(0,4).toString(), 'wOF2');
   await page.waitForSelector('body[data-shell-ready]');
+  const glyphs = await page.locator('#btn-power .material-symbols-rounded').evaluate(async power => {
+    const family = getComputedStyle(power).fontFamily;
+    const faces = await document.fonts.load('24px ' + family, power.textContent);
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.font = '24px ' + family;
+    const labels = new Set([...document.querySelectorAll('.material-symbols-rounded')].map(el => el.textContent));
+    labels.add('settings');
+    labels.add('lan');
+    return {
+      power: power.textContent, faces: faces.length,
+      unshaped: [...labels].filter(label => Math.abs(ctx.measureText(label).width - 24) > 1),
+    };
+  });
+  assert.deepEqual(glyphs, {power:'power_settings_new', faces:1, unshaped:[]});
+  assert.deepEqual(fontRequests, [font.url()], 'the preload and stylesheet should share one local font request');
   const frame = page.frameLocator('.widget-iframe').first();
   assert.equal(await cursor(page.locator('#btn-edit')), 'none');
   assert.equal(await cursor(frame.locator('body')), 'none');
@@ -385,6 +415,7 @@ async function test(page, base) {
   const layout = await (await page.request.get(base + '/api/layout')).json();
   assert(layout.some(item => item.instance_id === 'missing'));
   assert(!layout.some(item => item.component_id === 'cpu_fan'));
+  assert.deepEqual(external, [], 'kiosk should never need external assets');
   assert.deepEqual(errors, []);
 }
 

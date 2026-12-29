@@ -16,7 +16,9 @@ export default defineConfig({
     {
       name: 'strip-crossorigin',
       transformIndexHtml(html) {
-        return html.replace(/\s+crossorigin/g, '');
+        // Strip only Vite's bare attributes. Font preloads need the explicit
+        // anonymous mode to share the request made by @font-face.
+        return html.replace(/\s+crossorigin(?=[\s>])/g, '');
       },
     },
   ],

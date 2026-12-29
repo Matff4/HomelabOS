@@ -78,6 +78,15 @@ body.booting .workspace-viewport {
   z-index: 100;
 }
 
+/* Full ligature set for the shell and plugin-provided icon names. */
+@font-face {
+  font-family: 'Material Symbols Rounded';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('../fonts/material-symbols-rounded.woff2') format('woff2');
+}
+
 .material-symbols-rounded {
   font-family: 'Material Symbols Rounded', sans-serif;
   font-weight: normal;
