@@ -1,0 +1,17 @@
+[Unit]
+Description=Validate and apply HomelabOS DHCP requests
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/local/lib/hos-dhcp/control.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=35
+ProtectSystem=strict
+ReadWritePaths=/etc/hos-dhcp
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH

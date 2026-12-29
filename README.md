@@ -39,6 +39,10 @@ Install **Agents** separately only to accept collector connections. This adds th
 
 In **Dashboard Settings → Display**, choose how long the kiosk waits before dimming and sleeping. By default it dims to 20% after two idle minutes and sleeps after five. Tap once to wake. [Display setup and recovery](docs/DISPLAY.md) covers HDMI DDC/CI and software blanking.
 
+## DHCP Server
+
+The [wired DHCPv4 app](docs/DHCP.md) manages the Ethernet pool, gateway, DNS server and leases. Install its host helper once before use. Saving an initial configuration leaves the DHCP server off.
+
 ## SmartPDU
 
 [SmartPDU and Database Core](docs/SMART_PDU.md) provide USB metering, 30 days of rack power history and a local, confirmed rack power cycle.
