@@ -1,4 +1,4 @@
-// One management origin. Plugin pages are sandboxed separately from the native console.
+// Each configured management address is a separate browser origin.
 package main
 
 import (
@@ -10,9 +10,7 @@ import (
 	"log"
 	"net"
 	"net/http"
-
 	"net/netip"
-
 	"os"
 	"regexp"
 	"strings"
@@ -54,18 +52,68 @@ func generation() string {
 	return string(data)
 }
 
-func gateway(host string, network netip.Prefix, backend http.Handler) http.Handler {
-	origin := "https://" + host
+type addresses struct{ primary, alias string }
+
+func validName(s string) bool {
+	if len(s) > 253 {
+		return false
+	}
+	for _, label := range strings.Split(s, ".") {
+		if !dnsLabel.MatchString(label) {
+			return false
+		}
+	}
+	return true
+}
+
+var dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// Only the socket peer and the actual Host count. Forwarded headers are
+// untrusted, including on requests that arrive through a reverse proxy.
+func (a addresses) match(r *http.Request, network netip.Prefix, port string) string {
+	peer, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil || !network.Contains(peer.Addr()) || r.URL.IsAbs() || r.Method == "CONNECT" {
+		return ""
+	}
+	name := strings.TrimSuffix(strings.ToLower(r.Host), ":"+port)
+	if name == a.primary || name == a.alias {
+		return name
+	}
+	return ""
+}
+
+func (a addresses) redirect(network netip.Prefix) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-		client, err := netip.ParseAddr(ip)
-		o := r.Header.Values("Origin")
-		needsOrigin := r.Method != "GET" && r.Method != "HEAD" || r.Header.Get("Upgrade") != ""
-		if err != nil || !network.Contains(client) || r.Host != host ||
-			r.URL.IsAbs() || r.Method == "CONNECT" ||
-			(needsOrigin || len(o) > 0) && (len(o) != 1 || o[0] != origin) {
+		host := a.match(r, network, "80")
+		if host == "" || !strings.HasPrefix(r.URL.Path, "/") || r.Header.Get("Upgrade") != "" {
 			http.Error(w, "Forbidden", 403)
 			return
+		}
+		if r.Method != "GET" && r.Method != "HEAD" {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "Use HTTPS", http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Location", "https://"+host+r.URL.RequestURI())
+		w.WriteHeader(http.StatusPermanentRedirect)
+	})
+}
+
+func (a addresses) secure(network netip.Prefix, backend http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := a.match(r, network, "443")
+		o := r.Header.Values("Origin")
+		needsOrigin := r.Method != "GET" && r.Method != "HEAD" || r.Header.Get("Upgrade") != ""
+		if host == "" || (needsOrigin || len(o) > 0) && (len(o) != 1 || o[0] != "https://"+host) {
+			http.Error(w, "Forbidden", 403)
+			return
+		}
+		// After validating the browser's origin, use the private identity
+		// service's configured Host for sign-in and host enrollment. Keep
+		// WebSocket handshakes and the page CSP on the browser's own host.
+		r.Host = host
+		if r.Method == "POST" && (r.URL.Path == "/portal/login" || r.URL.Path == entry+"login" || r.URL.Path == entry+"add") {
+			r.Host = a.primary
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
@@ -159,8 +207,9 @@ func gateway(host string, network netip.Prefix, backend http.Handler) http.Handl
 func main() {
 	addr := netip.MustParseAddr(os.Getenv("KVM_BIND"))
 	network := netip.MustParsePrefix(os.Getenv("KVM_NETWORK"))
-	host := os.Getenv("KVM_HOST")
-	if !addr.Is4() || !addr.IsPrivate() || !network.Contains(addr) || network.Bits() < 16 || host == "" {
+	hosts := addresses{primary: os.Getenv("KVM_HOST"), alias: os.Getenv("KVM_ALIAS")}
+	if !addr.Is4() || !addr.IsPrivate() || !network.Contains(addr) || network.Bits() < 16 ||
+		!validName(hosts.primary) || (hosts.alias != "" && !validName(hosts.alias)) {
 		log.Fatal("Set private management address, host and management subnet")
 	}
 	// The portal remains available without the optional KVM plugin. Restart
@@ -174,9 +223,16 @@ func main() {
 		}
 	}()
 	api := &consoleAPI{library: "/var/lib/hos-kvm", address: "127.0.0.1:4430", network: network}
+	if os.Getenv("KVM_HTTP_REDIRECT") == "1" {
+		plain := &http.Server{
+			Addr: net.JoinHostPort(addr.String(), "80"), Handler: hosts.redirect(network),
+			ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 15 * time.Second,
+		}
+		go func() { log.Printf("HTTP redirect unavailable: %v", plain.ListenAndServe()) }()
+	}
 	server := &http.Server{
 		Addr:        net.JoinHostPort(addr.String(), "443"),
-		Handler:     management(host, network, api, id != ""),
+		Handler:     hosts.management(network, api, id != ""),
 		TLSConfig:   &tls.Config{MinVersion: tls.VersionTLS12},
 		ReadTimeout: 20 * time.Second, ReadHeaderTimeout: 8 * time.Second, IdleTimeout: 75 * time.Second,
 	}

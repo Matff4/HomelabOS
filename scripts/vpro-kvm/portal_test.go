@@ -69,7 +69,7 @@ func mockPortal(t *testing.T) *consoleAPI {
 
 func TestPortalAccess(t *testing.T) {
 	a := mockPortal(t)
-	g := management("localhost", a.network, a, false)
+	g := addresses{primary: "localhost"}.management(a.network, a, false)
 	s := &session{ctx: context.Background()}
 	a.sessions.Store("test", s)
 	check := func(method, path string, cookie, origin bool, status int) {
@@ -115,6 +115,10 @@ func TestPortalBrowser(t *testing.T) {
 	a := mockPortal(t)
 	up := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 	mesh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != "192.0.2.1" || r.Header.Get("Origin") != "https://192.0.2.1" {
+			w.WriteHeader(403)
+			return
+		}
 		switch r.URL.Path {
 		case "/":
 			if r.FormValue("username") == "demo" && r.FormValue("password") == "example" && r.FormValue("token") == "123456" {
@@ -135,7 +139,7 @@ func TestPortalBrowser(t *testing.T) {
 	defer mesh.Close()
 	a.address = mesh.Listener.Addr().String()
 	srv := httptest.NewUnstartedServer(nil)
-	srv.Config.Handler = management(srv.Listener.Addr().String(), a.network, a, true)
+	srv.Config.Handler = addresses{primary: "192.0.2.1", alias: srv.Listener.Addr().String()}.management(a.network, a, true)
 	srv.StartTLS()
 	defer srv.Close()
 	cmd := exec.Command("node", "portal.test.cjs", srv.URL)

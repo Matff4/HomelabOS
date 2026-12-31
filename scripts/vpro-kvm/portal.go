@@ -38,8 +38,8 @@ type webApp struct {
 	Routes      map[string][]string `json:"routes,omitempty"`
 }
 
-func management(host string, network netip.Prefix, a *consoleAPI, kvm bool) http.Handler {
-	inner := gateway(host, network, a)
+func (hosts addresses) management(network netip.Prefix, a *consoleAPI, kvm bool) http.Handler {
+	inner := hosts.secure(network, a)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !kvm && (r.URL.Path == strings.TrimSuffix(entry, "/") || strings.HasPrefix(r.URL.Path, entry)) {
 			http.NotFound(w, r)

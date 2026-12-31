@@ -6,6 +6,22 @@ The gateway serves the launcher at `/`. The current deployment builds the gatewa
 
 The gateway holds the private MeshCentral session on the Pi. A Secure, HttpOnly, SameSite=Strict cookie identifies a single 30-minute session across apps. Signing out ends the shared session. A change to KVM activation or a gateway restart ends sessions and can interrupt Pi-hosted media. Check for active redirection first. Removing KVM leaves the launcher available. Keep the identity service on loopback. The portal does not secure the separate kiosk HTTP service on port 8000. Restrict its network access to trusted systems.
 
+## Reverse proxy and HTTP redirects
+
+The gateway accepts the primary `KVM_HOST` and an optional exact DNS name. To retain direct access and support a proxy, keep the primary host matching the private MeshCentral configuration. Pass these variables to the installer or edit `/etc/hos-kvm/gateway.env` and restart `hos-kvm` after checking for active sessions and mounts.
+
+```ini
+KVM_BIND=192.168.10.20
+KVM_NETWORK=192.168.10.0/24
+KVM_HOST=192.168.10.20
+KVM_ALIAS=panel.example.net
+KVM_HTTP_REDIRECT=1
+```
+
+Port 80 is opt-in. The Pi binds only the configured address. GET and HEAD receive a 308 redirect to the same host over HTTPS, including path and query. Use HTTPS directly for API calls and credentials. If DNS points at a proxy, that proxy also needs its own HTTP redirect. Existing certificates are preserved during installation. Check the names on the certificate before using a new alias.
+
+Forward HTTPS requests to the Pi's TLS listener on 443. Preserve Host, Origin and WebSocket upgrades. The gateway checks Origin against the specific browser host. Each hostname has a separate session cookie. Do not rewrite the public Host to the Pi IP. Forwarded headers cannot authorize a different host or subnet. The Pi checks the TCP peer, so restrict client access at the proxy to trusted management networks. Configure [backend certificate verification](https://www.haproxy.com/documentation/haproxy-configuration-tutorials/security/ssl-tls/server-side-encryption/) with a trusted CA and the correct backend identity.
+
 ## Applications
 
 - **Proxmox VE** at `/plugins/pve/` uses [the direct connection](PVE.md). Enter the read-only token once over trusted HTTPS. The Pi verifies the cluster before saving and never returns stored secrets to the page.
