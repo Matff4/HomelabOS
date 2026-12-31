@@ -1,5 +1,7 @@
 # HTTPS management portal
 
+For the independent [vPro AMT pilot](DIRECT_AMT.md) use the local test administrator, password and authenticator. The following MeshCentral account instructions apply to the original gateway mode only.
+
 Open the management IP over HTTPS on the management LAN. Verify the configured certificate before signing in. Use the existing MeshCentral account, password and six-digit authenticator code. A new account without an authenticator must finish enrollment before accessing apps. Administrators see integration setup. Other users only see the native KVM tile when installed, with console access subject to their MeshCentral permissions.
 
 The gateway serves the launcher at `/`. The current deployment builds the gateway in [scripts/vpro-kvm](../scripts/vpro-kvm) and runs it as `hos-kvm`. Provision the [private identity service and gateway](VPRO_PILOT.md) even if the KVM plugin is absent. Rebuild the gateway when upgrading from a pre-portal release. The service uses `KVM_BIND`, `KVM_HOST` and `KVM_NETWORK` for the private listener, canonical Host and allowed subnet. Use the exact configured Host. Changing the IP also requires updating the identity service, TLS certificate and the witness bind address.
@@ -24,7 +26,7 @@ Forward HTTPS requests to the Pi's TLS listener on 443. Preserve Host, Origin an
 
 ## Applications
 
-- **Proxmox VE** at `/plugins/pve/` uses [the direct connection](PVE.md). Enter the read-only token once over trusted HTTPS. The Pi verifies the cluster before saving and never returns stored secrets to the page.
+- **Proxmox VE** at `/plugins/pve/` uses [the direct connection](PVE.md). Expand Configuration Instructions for the user and API token roles. The Pi verifies inventory before saving and never returns stored secrets to the page.
 - **QDevice** at `/plugins/qdevice/` shows the independent QNetd service, client connections and pairing instructions. Save the exact cluster name and two Corosync client source IPv4 addresses to compare expected peers with reported clients. These may differ from management addresses. Saving changes monitoring only.
 - **vPro-KVM** at `/plugins/vPro-KVM/` shares the session. Use the launcher after sign-in. Account changes and KVM-specific actions remain in the console.
 

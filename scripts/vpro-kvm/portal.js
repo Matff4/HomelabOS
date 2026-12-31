@@ -1,7 +1,7 @@
 'use strict';
 const $ = id=>document.getElementById(id);
 let theme = {accent:'#89b4fa',light:false};
-let port, account, active, generation=0, pending=false;
+let port, account, active, video, generation=0, pending=false;
 const icons = {
     desktop_windows:'M3 4h18v13H3z M8 21h8 M12 17v4 M7 9l2 2-2 2 M12 13h4',
     hub:'M9 3h6v5H9z M3 16h6v5H3z M15 16h6v5h-6z M12 8v4 M6 16v-4h12v4',
@@ -9,8 +9,10 @@ const icons = {
     apps:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z'
 };
 function clear() {
+    document.body.classList.remove('direct');
     generation++;
     active=account=null;
+    video?.close();video=null;
     port?.close(); port=null;
     $('workspace').replaceChildren(); $('grid').replaceChildren();
     $('account').textContent=$('secret').textContent='';
@@ -54,11 +56,13 @@ function tile(app) {
 function open(app) {
     if (active===app.id) return;
     active=app.id;
+    document.body.classList.toggle('direct',app.id==='vpro-amt');
     $('app').hidden=false;
     $('heading').textContent=app.name;
     const iframe=document.createElement('iframe');
     iframe.title=app.name;
     iframe.sandbox='allow-scripts allow-forms';
+    if(app.id==='vpro-amt')iframe.allowFullscreen=true;
     iframe.src=address(app)+'view';
     iframe.onload=()=>{
         if (active!==app.id) return;
@@ -67,7 +71,24 @@ function open(app) {
         const current=port=channel.port1;
         current.onmessage=async({data})=>{
             if (current!==port || !data) return;
+            if (data.stream && app.id==='vpro-amt'){
+                if(data.stream==='close'){video?.close();video=null;}
+                if(data.stream==='open' && /^[a-z0-9-]{1,32}$/.test(data.slot)){
+                    video?.close();
+                    const socket=video=new WebSocket('wss://'+location.host+'/plugins/vpro-amt/screen?slot='+data.slot);
+                    socket.binaryType='arraybuffer';
+                    socket.onmessage=e=>{
+                        if(socket!==video)return;
+                        current.postMessage({stream:e.data},e.data instanceof ArrayBuffer?[e.data]:[]);
+                    };
+                    socket.onclose=()=>{if(socket===video){video=null;current.postMessage({stream:'closed'});}};
+                }
+                if(data.stream==='input' && video?.readyState===1 && data.bytes instanceof ArrayBuffer)
+                    video.send(data.bytes);
+                return;
+            }
             if (Number.isFinite(data.height)) {
+                if(app.id==='vpro-amt')return;
                 iframe.style.height=Math.min(3000,Math.max(340,data.height+12))+'px';return;
             }
             const {id,route,method,body}=data;

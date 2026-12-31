@@ -95,6 +95,9 @@ func catalog(ctx context.Context, admin bool) ([]webApp, error) {
 	}
 	allowed := []webApp{}
 	for _, app := range apps {
+		if temporary != nil && app.ID == "vpro-kvm" {
+			continue
+		}
 		if app.ID == "vpro-kvm" || (admin && appID.MatchString(app.ID) && pageFile.MatchString(app.Page)) {
 			allowed = append(allowed, app)
 		}
@@ -104,12 +107,16 @@ func catalog(ctx context.Context, admin bool) ([]webApp, error) {
 
 func (a *consoleAPI) portal(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
+	if path == "/plugins/vpro-amt/screen" && r.Method == "GET" && r.Header.Get("Upgrade") != "" {
+		a.stream(w, r)
+		return
+	}
 	if r.URL.RawQuery != "" || r.Header.Get("Upgrade") != "" {
 		http.NotFound(w, r)
 		return
 	}
 	matched := webPath.FindStringSubmatch(path)
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; frame-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; frame-src 'self'; connect-src 'self' wss://"+r.Host+"; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 	if r.Method == "GET" {
 		if path == "/" || (matched != nil && matched[2] == "") {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -126,6 +133,10 @@ func (a *consoleAPI) portal(w http.ResponseWriter, r *http.Request) {
 	case "/portal/login", "/portal/logout", "/portal/authenticator", "/portal/verify":
 		if r.Method != "POST" {
 			http.NotFound(w, r)
+			return
+		}
+		if temporary != nil {
+			a.localSession(w, r)
 			return
 		}
 		r.URL.Path = entry + strings.TrimPrefix(path, "/portal/")

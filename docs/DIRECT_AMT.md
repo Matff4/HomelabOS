@@ -1,0 +1,27 @@
+# Direct Intel AMT pilot
+
+Core 1.7 and the separate vpro-amt package serve the console at `/plugins/vpro-amt/`. Management uses WS-Man over 16993. The plugin handles Intel redirection authentication and reads RGB565 video over 16995. It checks the configured certificate fingerprint on both sockets before sending credentials. A dedicated TLS context supports the firmware’s legacy server hello. There is no global TLS change. No MeshCentral process, redirection relay, management database or client assets are needed in standalone mode.
+
+## Local pilot authentication
+
+Preserve the previous gateway binary, service units, environment, state and private MeshCentral database before changing modes. Check for active console sessions and ISO redirection. Build the Go gateway in scripts/vpro-kvm for the Pi and install its updated hos-kvm.service. Keep the existing private bind, HTTPS configuration and alias. The old installer targets the MeshCentral deployment and should not be re-run for local pilot mode.
+
+1. As root run `python3 scripts/vpro-kvm/make-test-admin.py` once. The root-only file `/root/hos-test-admin` contains the generated random password and the authenticator setup key. Add the key to a TOTP app using SHA-1, six digits and a 30-second period. Keep both machines' clocks synchronized. Treat the file like both factors. Do not copy it into chat or a repository.
+2. Add `HOS_LOCAL_ADMIN=1` to `/etc/hos-kvm/gateway.env`. Reload systemd, disable and stop hos-mesh, then restart hos-kvm. The local mode fails closed when the verifier is missing. It hides and blocks the original KVM routes. The optional old plugin can stay installed for rollback.
+3. Sign in as `test-admin` with the random password and current authenticator code. Used codes cannot be reused in the same service lifetime. This is a temporary gateway account. It grants no Raspberry Pi OS login. Migrate to a permanent identity provider before retiring it. The verifier is suitable only for the generated high-entropy secret.
+
+## Host configuration
+
+Install vPro AMT from Marketplace. Provision one entry per host from the core working directory as the HomelabOS service user. Independently verify the firmware certificate fingerprint over a trusted management connection. Both ports must use the same certificate. Do not use the example IP for a live deployment.
+
+```sh
+.venv/bin/python scripts/provision-amt.py node-01 --ip 192.168.10.31 --fingerprint VERIFIED_SHA256
+```
+
+The password is entered interactively and stored in the encrypted vpro-amt record. Repeat the command to rotate credentials. Close active sessions before removing a record with `scripts/provision-amt.py node-01 --remove`. Verify AMT's TLS listener and KVM service are enabled. The plugin never changes those settings. Intel documents the [listener](https://software.intel.com/sites/manageability/AMT_Implementation_and_Reference_Guide/HTMLDocuments/WS-Management_Class_Reference/AMT_RedirectionService.htm) and [KVM service](https://software.intel.com/sites/manageability/AMT_Implementation_and_Reference_Guide/HTMLDocuments/WS-Management_Class_Reference/CIM_KVMRedirectionSAP.htm) separately.
+
+Choose a controller and Connect. Video opens in view-only mode. Enable input to focus the display and use the keyboard, mouse or function-key strip. Hard reset and hard off interrupt guests immediately. Power commands require a short-lived confirmation. This first version has no ISO or serial redirection and no automatic host reboot. Fit and zoom cannot restore pixels omitted by firmware.
+
+## Rollback
+
+End direct sessions, remove HOS_LOCAL_ADMIN from the environment, enable and start hos-mesh, then restart hos-kvm. Verify the original login and vPro-KVM tile before removing the pilot files. To revert the entire binary, restore the saved gateway, environment and unit together. Revoke temporary credentials on both controllers when testing ends and update or remove their encrypted records. Retire the temporary administrator verifier and root-only setup file once the replacement login works.

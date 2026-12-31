@@ -214,14 +214,21 @@ func main() {
 	}
 	// The portal remains available without the optional KVM plugin. Restart
 	// on generation changes to close hijacked WebSockets and active relays.
-	id := generation()
-	go func() {
-		for range time.Tick(2 * time.Second) {
-			if generation() != id {
-				log.Fatal("KVM plugin lease ended")
-			}
+	id := ""
+	if os.Getenv("HOS_LOCAL_ADMIN") == "1" {
+		if err := loadTemporaryAdmin("/etc/hos-kvm/temporary.json"); err != nil {
+			log.Fatal("Cannot load temporary administrator")
 		}
-	}()
+	} else {
+		id = generation()
+		go func() {
+			for range time.Tick(2 * time.Second) {
+				if generation() != id {
+					log.Fatal("KVM plugin lease ended")
+				}
+			}
+		}()
+	}
 	api := &consoleAPI{library: "/var/lib/hos-kvm", address: "127.0.0.1:4430", network: network}
 	if os.Getenv("KVM_HTTP_REDIRECT") == "1" {
 		plain := &http.Server{

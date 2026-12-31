@@ -1,6 +1,6 @@
 [Unit]
-Description=HomelabOS vPro-KVM HTTPS gateway
-Wants=network-online.target hos-mesh.service
+Description=HomelabOS HTTPS management gateway
+Wants=network-online.target
 After=network-online.target homelabos.service hos-mesh.service
 
 [Service]

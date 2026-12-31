@@ -9,6 +9,10 @@ window.portal = (() => {
             window.removeEventListener('message',init);
             const port = e.ports[0];
             port.onmessage = ({data}) => {
+                if(data.stream){
+                    window.dispatchEvent(new CustomEvent('portal-frame',{detail:data.stream}));
+                    return;
+                }
                 if (data.theme) {
                     const root = document.documentElement;
                     root.classList.toggle('light',data.theme.light);
@@ -26,6 +30,7 @@ window.portal = (() => {
         }
         window.addEventListener('message',init);
     });
+    window.portalStream = async data => (await ready).postMessage(data);
     return async (route,method='GET',body) => {
         const port = await ready;
         const id = ++next;

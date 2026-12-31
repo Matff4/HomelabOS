@@ -23,6 +23,9 @@ const assert=require('node:assert/strict');
         await page.click('[href="/plugins/pve/"]');
         const frame=page.frameLocator('iframe');
         await frame.getByText('No cluster connected.').waitFor();
+        await frame.getByText('Configuration Instructions').click();
+        await frame.getByText('VM.PowerMgmt',{exact:false}).first().waitFor();
+        await frame.locator('[name=manage]').check();
         await frame.locator('html.light').waitFor();
         const submit=async fields=>{
             for(const [key,val] of Object.entries(fields))await frame.locator('[name='+key+']').fill(val);
@@ -38,6 +41,8 @@ const assert=require('node:assert/strict');
         await page.setViewportSize({width:390,height:840});
         await page.click('[href="/plugins/qdevice/"]');
         await frame.getByText('192.0.2.3:5403').waitFor();
+        await frame.getByText('Configuration Instructions').click();
+        await frame.getByText('pvecm qdevice setup 192.0.2.3').waitFor();
         await submit({cluster:'lab-1',first:'192.0.2.1',second:'192.0.2.2'});
         await frame.locator('#peers').getByText('Connected',{exact:true}).waitFor();
         const logout=page.waitForResponse(r=>r.url()===base+'/portal/logout');

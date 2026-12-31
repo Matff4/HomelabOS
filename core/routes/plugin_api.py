@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Request, Response, WebSocket
 
 from core.plugins.loader import get_plugin_manager
 from core.settings import settings
@@ -19,6 +19,22 @@ def _manager():
     if not manager.plugins:
         manager.discover()
     return manager
+
+
+@router.websocket("/api/plugins/vpro-amt/screen/{slot}")
+async def amt_screen(ws: WebSocket, slot: str):
+    if (not ws.client or ws.client.host != "127.0.0.1"
+            or ws.headers.get("host") != f"127.0.0.1:{settings.port}"
+            or ws.headers.get("origin") is not None
+            or ws.headers.get("X-HomelabOS") != "console"):
+        await ws.close(code=1008)
+        return
+    backend = _manager().get_backend_router("vpro-amt")
+    if backend is None:
+        await ws.close(code=1008)
+        return
+    scope = dict(ws.scope, path=f"/screen/{slot}", root_path="", route=None)
+    await backend(scope, ws.receive, ws.send)
 
 
 @router.api_route("/api/plugins/{plugin_id}/{path:path}", methods=_METHODS)

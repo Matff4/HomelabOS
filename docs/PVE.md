@@ -1,4 +1,24 @@
-# Direct Proxmox VE monitoring
+# Direct Proxmox VE monitoring and guest management
+
+## Touchscreen controls in 2.2
+
+Open the HTTPS portal, choose Proxmox VE and expand **Configuration Instructions**. Existing connections remain monitoring-only until an administrator enables **Enable touchscreen management** and saves the connection again. Anyone with local kiosk access can then confirm guest operations. The HTTPS settings page deliberately exposes only the connection endpoints.
+
+Create a dedicated PVE user and a privilege-separated token. Under Datacenter → Permissions → Roles, create the roles below. Under Permissions → Add, assign each role twice, once as a User Permission and again as an API Token Permission on the same path. The effective rights of a separated token are limited by the user.
+
+| Role | Privileges | Path |
+|---|---|---|
+| HOSView | Sys.Audit, VM.Audit, Datastore.Audit | / with propagation |
+| HOSGuest | VM.PowerMgmt for guest controls, VM.Backup for backups | /vms/VMID per managed guest, or /vms with propagation for all |
+| HOSBackupTarget | Datastore.AllocateSpace | /storage/STORE_ID for each permitted target |
+
+Omit unused privileges. No host power or administrator permission is required. The connection test reads inventory. It never submits tasks to check write permissions.
+
+Use Edit → + to place **PVE Overview**, **PVE Management** and **PVE Backups**. Overview retains the original inventory component ID. Choose an online node and a guest. Reboot and shutdown are graceful requests. Starting or rebooting can apply pending configuration changes. A manual backup requests snapshot mode with compression and no pruning. Storage must be active on that node and support backup content. A container may pause briefly. Check available space and independent retention policies.
+
+Confirmations expire after 45 seconds. The plugin checks the guest and backup destination again before submitting. If a timeout occurs, check the Proxmox task history before retrying. Recent task status is kept in memory and resets on reconfiguration or plugin restart. Closing the display app does not cancel Proxmox jobs.
+
+References include the upstream [VM controls](https://github.com/proxmox/qemu-server/blob/master/src/PVE/API2/Qemu.pm), [container controls](https://github.com/proxmox/pve-container/blob/master/src/PVE/API2/LXC/Status.pm) and [backup permissions](https://github.com/proxmox/pve-manager/blob/master/PVE/API2/VZDump.pm).
 
 With core 1.6+, Proxmox VE 2.1+ and the [management gateway](PORTAL.md), sign in at the Pi's HTTPS root and select **Proxmox VE**. Follow steps 3–5 below using the browser form instead of Dashboard Settings. Both interfaces manage the same encrypted connection. No collector or SSH tunnel is required for the portal.
 
