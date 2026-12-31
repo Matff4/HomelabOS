@@ -35,6 +35,9 @@ With core 1.6+, Proxmox VE 2.1+ and the [management gateway](PORTAL.md), sign in
 
 Use **Edit → +** to add components.
 
+- **Storage** shows available stores, the fullest measured store and the number at least 85% full. Capacity is per store to avoid adding overlapping storage pools.
+- **Tasks** counts recent actions submitted from this Pi, including active, completed and review-needed jobs. The latest status appears below the dials.
+
 - **Cluster** shows online nodes, CPU and RAM usage, running guests and available stores.
 - **Node** shows CPU, RAM, root disk and uptime. Leave the pin field blank for a switcher. To compare machines, add a copy per node and set **Pin node by name** to each exact PVE node name. Use **Edit → gear** on the individual copy to change its assignment.
 - **Guests** separates QEMU VMs and LXCs and reports stopped and other states.

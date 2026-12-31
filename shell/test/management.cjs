@@ -15,10 +15,14 @@ const path=require('node:path');
             if(parts[1]==='sdk')return r.fulfill({body:''});
             if(parts[1]==='api'){
                 const op=parts.at(-1);
-                if(op==='operations')return r.fulfill({json:{manage:true,jobs:[],clusters:[{
+                if(['operations','status'].includes(op)){
+                    const clusters=[{name:'Lab',last_seen:123456,
+                    storage:[{storage:'vault',status:'available',node:'node-a',disk:90,maxdisk:100}],
                     nodes:[{node:'node-a',status:'online'}],
                     guests:[{vmid:100,type:'qemu',status:'running',node:'node-a',name:'test-vm'}]
-                }]}});
+                    }];
+                    return r.fulfill({json:op==='status'?clusters:{manage:true,jobs:[{action:'backup',vmid:100,type:'qemu',done:true,result:'Completed'}],clusters}});
+                }
                 if(op==='targets')return r.fulfill({json:[{id:'vault',free:20*2**30}]});
                 commands.push([op,r.request().postDataJSON()]);
                 return r.fulfill({json:{ticket:'fixture'}});
@@ -39,6 +43,14 @@ const path=require('node:path');
             assert.deepEqual(commands.at(-1),['execute',{ticket:'fixture'}]);
             assert(await p.evaluate(()=>document.body.scrollWidth<=innerWidth));
         }
+        await p.setViewportSize({width:380,height:160});
+        for(const [view,caption] of [['storage','Fullest 90%'],['tasks','Complete 1/1']]){
+            await p.goto('https://test.invalid/pve/'+view+'.html');
+            await p.locator('svg[aria-label="'+caption+'"]').waitFor();
+            assert.equal(await p.locator('svg').count(),3);
+            assert(await p.evaluate(()=>document.body.scrollWidth<=innerWidth));
+        }
+        await p.setViewportSize({width:1280,height:320});
         await p.addInitScript(()=>{
             window.portal=async r=>r==='hosts'?[{slot:'fixture',ip:'192.0.2.1'}]:{power:'On',model:'Test',kvm:'6'};
             window.sent=[];
