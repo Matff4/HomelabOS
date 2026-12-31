@@ -1,5 +1,4 @@
-// Only the console assets and bounded API are reachable over HTTPS. The dashboard can
-// withdraw availability but cannot supply proxy destinations, HTML or secrets.
+// One management origin. Plugin pages are sandboxed separately from the native console.
 package main
 
 import (
@@ -70,13 +69,28 @@ func gateway(host string, network netip.Prefix, backend http.Handler) http.Handl
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
-		if (r.URL.Path == "/" || r.URL.Path == strings.TrimSuffix(entry, "/")) && r.Method == "GET" {
+		w.Header().Set("Referrer-Policy", "same-origin")
+		if r.URL.RawPath != "" || strings.Contains(r.URL.Path, "..") || strings.Contains(r.URL.Path, "//") {
+			http.NotFound(w, r)
+			return
+		}
+		if r.URL.Path == strings.TrimSuffix(entry, "/") && r.Method == "GET" {
 			http.Redirect(w, r, entry, 303)
 			return
 		}
 		if !strings.HasPrefix(r.URL.Path, entry) {
+			if api, ok := backend.(*consoleAPI); ok {
+				api.portal(w, r)
+				return
+			}
 			http.NotFound(w, r)
 			return
+		}
+		if r.URL.Path == entry && r.Method == "GET" {
+			if api, ok := backend.(*consoleAPI); ok && api.principal(r) == nil {
+				http.Redirect(w, r, "/", http.StatusSeeOther)
+				return
+			}
 		}
 		if r.Method != "GET" || r.Header.Get("Upgrade") != "" {
 			backend.ServeHTTP(w, r)
@@ -149,13 +163,9 @@ func main() {
 	if !addr.Is4() || !addr.IsPrivate() || !network.Contains(addr) || network.Bits() < 16 || host == "" {
 		log.Fatal("Set private management address, host and management subnet")
 	}
-	// Fail closed on uninstall, core failure or a new plugin generation.
-	// Process exit also closes hijacked WebSockets that HTTP shutdown skips.
+	// The portal remains available without the optional KVM plugin. Restart
+	// on generation changes to close hijacked WebSockets and active relays.
 	id := generation()
-	for id == "" {
-		time.Sleep(3 * time.Second)
-		id = generation()
-	}
 	go func() {
 		for range time.Tick(2 * time.Second) {
 			if generation() != id {
@@ -163,9 +173,10 @@ func main() {
 			}
 		}
 	}()
+	api := &consoleAPI{library: "/var/lib/hos-kvm", address: "127.0.0.1:4430", network: network}
 	server := &http.Server{
 		Addr:        net.JoinHostPort(addr.String(), "443"),
-		Handler:     gateway(host, network, &consoleAPI{library: "/var/lib/hos-kvm", address: "127.0.0.1:4430", network: network}),
+		Handler:     management(host, network, api, id != ""),
 		TLSConfig:   &tls.Config{MinVersion: tls.VersionTLS12},
 		ReadTimeout: 20 * time.Second, ReadHeaderTimeout: 8 * time.Second, IdleTimeout: 75 * time.Second,
 	}

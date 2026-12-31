@@ -57,6 +57,25 @@ class ManifestRequires(BaseModel):
     core: str | None = Field(default=None, pattern=r"^\d+\.\d+\.\d+$", description="Minimum HomelabOS core semver")
 
 
+class WebApp(BaseModel):
+    """A self-contained admin page or the built-in KVM console."""
+
+    model_config = ConfigDict(extra="forbid")
+    description: str = Field(min_length=1, max_length=160)
+    icon: str = Field(pattern=r"^[a-z0-9_]{1,48}$")
+    page: str | None = Field(default=None, pattern=r"^src/[a-zA-Z0-9_-]+\.html$")
+    routes: dict[str, list[Literal["GET", "PUT", "POST", "DELETE"]]] = Field(default_factory=dict)
+
+    @field_validator("routes")
+    @classmethod
+    def safe_routes(cls, routes):
+        import re
+        if any(not re.fullmatch(r"[a-z][a-z0-9-]{0,47}", key) or not methods
+               for key, methods in routes.items()):
+            raise ValueError("Web routes require a single endpoint name and explicit methods")
+        return routes
+
+
 class PluginManifest(BaseModel):
     """Plugin manifest.json — source of truth for bundled and installed plugins."""
 
@@ -70,11 +89,18 @@ class PluginManifest(BaseModel):
     dependencies: list[str] | None = None
     backend: str | None = Field(default=None, description="Python entry module, e.g. main.py")
     credentials: bool = False
+    web: WebApp | None = None
     settings_page: str | None = Field(default=None, pattern=r"^src/[a-zA-Z0-9_-]+\.html$")
     components: list[ManifestComponent]
 
     @model_validator(mode="after")
     def validate_plugin(self) -> "PluginManifest":
+        if self.web:
+            if self.id == "vpro-kvm":
+                if self.web.page or self.web.routes:
+                    raise ValueError("The native console owns its routes")
+            elif not self.web.page:
+                raise ValueError("A web app needs an HTML page")
         if not self.components and not self.backend:
             raise ValueError("A plugin needs components or a backend")
         for path in [self.backend, *(item.entry for item in self.components)]:

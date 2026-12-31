@@ -1,0 +1,56 @@
+# HTTPS management portal
+
+Open the management IP over HTTPS on the management LAN. Verify the configured certificate before signing in. Use the existing MeshCentral account, password and six-digit authenticator code. A new account without an authenticator must finish enrollment before accessing apps. Administrators see integration setup. Other users only see the native KVM tile when installed, with console access subject to their MeshCentral permissions.
+
+The gateway serves the launcher at `/`. The current deployment builds the gateway in [scripts/vpro-kvm](../scripts/vpro-kvm) and runs it as `hos-kvm`. Provision the [private identity service and gateway](VPRO_PILOT.md) even if the KVM plugin is absent. Rebuild the gateway when upgrading from a pre-portal release. The service uses `KVM_BIND`, `KVM_HOST` and `KVM_NETWORK` for the private listener, canonical Host and allowed subnet. Use the exact configured Host. Changing the IP also requires updating the identity service, TLS certificate and the witness bind address.
+
+The gateway holds the private MeshCentral session on the Pi. A Secure, HttpOnly, SameSite=Strict cookie identifies a single 30-minute session across apps. Signing out ends the shared session. A change to KVM activation or a gateway restart ends sessions and can interrupt Pi-hosted media. Check for active redirection first. Removing KVM leaves the launcher available. Keep the identity service on loopback. The portal does not secure the separate kiosk HTTP service on port 8000. Restrict its network access to trusted systems.
+
+## Applications
+
+- **Proxmox VE** at `/plugins/pve/` uses [the direct connection](PVE.md). Enter the read-only token once over trusted HTTPS. The Pi verifies the cluster before saving and never returns stored secrets to the page.
+- **QDevice** at `/plugins/qdevice/` shows the independent QNetd service, client connections and pairing instructions. Save the exact cluster name and two Corosync client source IPv4 addresses to compare expected peers with reported clients. These may differ from management addresses. Saving changes monitoring only.
+- **vPro-KVM** at `/plugins/vPro-KVM/` shares the session. Use the launcher after sign-in. Account changes and KVM-specific actions remain in the console.
+
+## Provision a witness on a dedicated Pi
+
+Use a static address and a trusted management network. Ensure the Pi can stay online independently of the two cluster members. On Debian Trixie, install `corosync-qnetd` and `libnss3-tools`. Preserve the existing NSS database if already provisioned. Check that the package initialized it. See [QNetd](https://manpages.debian.org/trixie/corosync-qnetd/corosync-qnetd.8.en.html) for database management. Restrict TCP 5403 to the cluster network.
+
+For a new deployment, create `/etc/systemd/system/corosync-qnetd.service.d/hos.conf` with the following content, replacing the example address with the Pi address. This build accepts `req` for required TLS.
+
+```ini
+[Service]
+StandardError=journal
+ExecStart=
+ExecStart=/usr/bin/corosync-qnetd -f -4 -l 192.0.2.3 -s req -c on
+Restart=on-failure
+RestartSec=10
+```
+
+From the core checkout, adjust `SocketUser` to match the HomelabOS service account and check the package service user is `coroqnetd`. For a new, unpaired witness run as root
+
+```sh
+install -m 644 scripts/qdevice/hos-qdevice.socket scripts/qdevice/hos-qdevice@.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable corosync-qnetd
+systemctl restart corosync-qnetd
+systemctl enable --now hos-qdevice.socket
+corosync-qnetd-tool -s
+```
+
+Confirm required TLS and client certificates, the correct bind address and a working status report. Install **QDevice** from Marketplace. The socket supplies read-only reports. Removing the plugin does not stop QNetd.
+
+### Pair separately
+
+Check [Proxmox external vote support](https://github.com/proxmox/pve-docs/blob/master/pvecm.adoc#corosync-external-vote-support) before proceeding. Check `pvecm status` on both nodes. Only continue with a healthy, quorate two-member cluster, both online, no existing QDevice. A third offline member still counts. Resolve membership separately first.
+
+1. Install `corosync-qdevice` on both nodes.
+2. Arrange authorized root SSH from the setup node to the Pi and verify its host key. Review any added access afterwards. No cluster private key is needed on the Pi.
+3. Run `pvecm qdevice setup <PI-IP>` once on one PVE node. Use the command shown in the portal.
+4. Verify `pvecm status` and `corosync-qdevice-tool -s` on both nodes. Check three expected votes, quorum of two and an active QDevice. The portal's connection count alone cannot prove quorum.
+
+Remove the QDevice in Proxmox before changing membership or retiring the witness. Plan maintenance with the cluster healthy.
+
+## Tests
+
+Run the Python suite in core. In `scripts/vpro-kvm`, run `go test ./...` and `go vet ./...`. Set `PLUGIN_ROOT` to the absolute marketplace plugins directory and install Playwright to include the loopback browser test. Set `BROWSER_PATH` if needed. The test uses simulated accounts, PVE data and QNetd reports.

@@ -18,7 +18,7 @@ func TestBoundary(t *testing.T) {
 	}{
 		{entry, host, "GET", "", "192.0.2.1:42", false, 200},
 		{"/plugins/vPro-KVM", host, "GET", "", "192.0.2.1:42", false, 303},
-		{"/", host, "GET", "", "192.0.2.1:42", false, 303},
+		{"/", host, "GET", "", "192.0.2.1:42", false, 404},
 		{"/", host, "GET", "", "203.0.113.1:42", false, 403},
 		{"/", "untrusted.test", "GET", "", "192.0.2.1:42", false, 403},
 		{"/", host, "POST", "", "192.0.2.1:42", false, 403},

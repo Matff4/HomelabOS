@@ -150,14 +150,24 @@ const path = require('node:path');
         // Power-on never returns pixels. Only the video socket should be replaced.
         await p.evaluate(()=>window.oldRelay = relay);
         await p.waitForFunction(()=>relay!==oldRelay && relay.opened,null,{timeout:8500});
+        // A slow S5 handshake must not be killed at the former 18 second mark.
+        await p.evaluate(()=>{window.realNow=Date.now; window.pendingRelay=relay; Date.now=()=>realNow()+30000;});
+        await p.waitForTimeout(650);
+        assert(await p.evaluate(()=>relay===pendingRelay && relay.readyState===1));
+        await p.evaluate(()=>{ Date.now=realNow; });
         await handshake();
         await p.waitForSelector('#screen');
         assert.equal(await p.textContent('#input'),'Input on');
         assert.equal(await p.evaluate(()=>requests.filter(x=>x==='power').length),1);
         assert.deepEqual(await delFrames(),pressed);
+        // A stable black relay should not be interrupted repeatedly during POST.
+        await p.evaluate(()=>{window.oldRelay=relay; window.realNow=Date.now; Date.now=()=>realNow()+17000;});
+        await p.getByText('Connected · blank frame',{exact:true}).waitFor();
+        assert(await p.evaluate(()=>relay===oldRelay));
         // A visible splash must not disarm recovery for the later boot handoff.
         await p.evaluate(()=>relay.receive([0,0,0,1, 0,0,0,0,0,8,0,8,0,0,0,0,...Array(64).fill(255)]));
         await p.waitForTimeout(3300);
+        await p.evaluate(()=>{ Date.now=realNow; });
         await p.evaluate(()=>{window.oldRelay = relay; relay.close();});
         await p.waitForSelector('#screen',{state:'hidden'});
         await p.click('#power');
@@ -171,7 +181,8 @@ const path = require('node:path');
         assert.match(await p.textContent('#resolution'),/^2048 × 1080/);
         assert.match(await p.textContent('#resolution'),/8-bit · Detail unknown/);
         await p.evaluate(()=>relay.receive([3,0,0,0,0,0,0,14,...new TextEncoder().encode('\0KvmExtCmd\0'),1,2,1]));
-        assert.match(await p.textContent('#resolution'),/AMT downsampling/);
+        assert.match(await p.textContent('#resolution'),/AMT downsampling .*4096 × 2160 source/);
+        assert.equal(await p.textContent('#help'),'Missing pixels?');
         const ratio = await p.evaluate(()=> {
             const c=document.querySelector('#screen'), rect=c.getBoundingClientRect();
             const parent=c.parentElement;
@@ -203,6 +214,7 @@ const path = require('node:path');
             relay.receive([0,0,0,1, 15,255,8,111,0,1,0,1,0,0,0,0,255]);
         });
         assert.match(await p.textContent('#resolution'),/^4096 × 2160 .*AMT full detail/);
+        assert.equal(await p.textContent('#help'),'Video help');
         assert.equal(await p.evaluate(()=>document.querySelector('#screen').getContext('2d').getImageData(4095,2159,1,1).data[3]),255);
         await p.click('#input');
         await p.click('#settings');
@@ -218,6 +230,14 @@ const path = require('node:path');
         await p.getByText('Reset to BIOS',{exact:true}).click();
         await p.getByText('Confirm reset to bios',{exact:true}).click();
         assert.deepEqual(await p.evaluate(()=>powers),[['node//a','311'],['node//a','312']]);
+        await p.evaluate(()=>{Date.now=()=>realNow()+125000;});
+        await p.getByText('No picture · check display',{exact:true}).waitFor();
+        await p.evaluate(()=>{Date.now=realNow; window.oldRelay=relay; relay.close();});
+        await p.getByText('Connect',{exact:true}).waitFor();
+        assert.equal(await p.textContent('#status'),'Disconnected');
+        await p.click('#connect');
+        await p.waitForFunction(()=>relay!==oldRelay && relay.opened);
+        await handshake();
         await p.setViewportSize({width:390,height:844});
         assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
         await p.click('#connect');

@@ -6,6 +6,25 @@ Build widgets and backend routes that run inside the HomelabOS kiosk. This guide
 
 ---
 
+## Add a browser page
+
+On core 1.6+, opt in to the [HTTPS management portal](PORTAL.md) with a top-level manifest property. This is independent of kiosk components and `settings_page`.
+
+```json
+{
+  "web": {
+    "icon": "hub",
+    "description": "Set up monitoring.",
+    "page": "src/web.html",
+    "routes": {"connection": ["GET", "PUT"]}
+  }
+}
+```
+
+Enabled pages appear at `/plugins/<id>/` for MFA-enrolled administrators. The gateway owns the native vPro-KVM path. Package the page as a self-contained HTML fragment with inline styles and scripts. Use `--accent` and the root `.light` class. External resources, direct fetches and form navigation are blocked. Handle form submissions with `preventDefault()` and keep secrets out of markup, logs, storage and replies. The underlying kiosk may serve the static file publicly.
+
+The gateway injects `await portal("connection")` for GET or `await portal("connection", "PUT", data)` for JSON changes. The parent restricts calls to the current plugin's declared route names and methods. Implement the corresponding `/api/plugins/<id>/connection` endpoint with `Depends(console)` from `core.console`. Validate inputs again in the backend. Requests carry no query strings and accept at most 8 KiB of JSON for PUT or POST. Return JSON with status 200, 400 or 409, or an empty 204. No redirects, arbitrary target URLs or custom headers are forwarded. See the PVE and QDevice packages for examples.
+
 ## Quick start
 
 From the repo root:

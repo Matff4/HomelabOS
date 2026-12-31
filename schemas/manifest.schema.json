@@ -163,6 +163,58 @@
       "title": "SettingOption",
       "type": "object"
     },
+    "WebApp": {
+      "additionalProperties": false,
+      "description": "A self-contained admin page or the built-in KVM console.",
+      "properties": {
+        "description": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "icon": {
+          "pattern": "^[a-z0-9_]{1,48}$",
+          "title": "Icon",
+          "type": "string"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "pattern": "^src/[a-zA-Z0-9_-]+\\.html$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page"
+        },
+        "routes": {
+          "additionalProperties": {
+            "items": {
+              "enum": [
+                "GET",
+                "PUT",
+                "POST",
+                "DELETE"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Routes",
+          "type": "object"
+        }
+      },
+      "required": [
+        "description",
+        "icon"
+      ],
+      "title": "WebApp",
+      "type": "object"
+    },
     "WidgetSetting": {
       "additionalProperties": false,
       "description": "Declarative widget setting field (manifest components.settings).",
@@ -298,6 +350,17 @@
       "default": false,
       "title": "Credentials",
       "type": "boolean"
+    },
+    "web": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WebApp"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "settings_page": {
       "anyOf": [

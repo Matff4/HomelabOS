@@ -40,6 +40,7 @@ footer{font-size:12px;border-top:1px solid var(--line);color:var(--muted);gap:14
 #status:before{content:"";width:8px;height:8px;background:#888b9c;border-radius:50%}
 #status.live:before{background:#87deb3;box-shadow:0 0 10px #87deb355}
 #status.wait:before{background:var(--accent)}
+#resolution.reduced{color:var(--ink);font-weight:600}
 #note{margin-left:auto}
 footer button{font-size:12px;min-height:28px;padding:3px 8px}
 #keys{padding:8px;overflow:auto;max-height:45vh;border-top:1px solid var(--line)}
@@ -194,6 +195,7 @@ html.light{color-scheme:light;--surface:#e6e9f0;--muted:#575c71;--line:#c5cad7;-
 <button id="manage">Add host</button>
 </div>
 <div class="pop" id="accountPanel" popover>
+<a href="/" style="display:block;color:inherit;padding:12px">← Applications</a>
 <button id="password">Change password</button>
 <button id="mfa">MFA status</button>
 <button id="logout">Sign out</button>

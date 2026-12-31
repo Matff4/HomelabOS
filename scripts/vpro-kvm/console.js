@@ -437,8 +437,10 @@ function layoutVideo() {
     screen.style.width = Math.floor(screen.width*scale) + 'px';
     screen.style.height = Math.floor(screen.height*scale) + 'px';
     const reduced = desk?.m.kvmExt?.decimationState;
+    $('resolution').classList.toggle('reduced',reduced === 1);
+    $('help').textContent = reduced === 1 ? 'Missing pixels?' : 'Video help';
     $('resolution').textContent = screen.width + ' × ' + screen.height + ' · ' + Math.round(100*scale) + '% · ' +
-        (depth*8) + '-bit · ' + (reduced === 1 ? 'AMT downsampling' : reduced === 0 ? 'AMT full detail' : 'Detail unknown');
+        (depth*8) + '-bit · ' + (reduced === 1 ? `AMT downsampling (${screen.width*2} × ${screen.height*2} source)` : reduced === 0 ? 'AMT full detail' : 'Detail unknown');
     if (fit) viewport.scrollTo(0,0);
 }
 new ResizeObserver(layoutVideo).observe(viewport);
@@ -467,7 +469,11 @@ function relayEnded(message) {
     // Drop held keys locally. The socket may already have gone away.
     const wasLive = live;
     live = false;
-    if (!boot && wasLive && authorized && !terminal && secure(selected())) watchBoot(false);
+    // A blank 800 × 600 placeholder may drop every 30 s. It must not
+    // restart an expired recovery window forever.
+    if (!boot && wasLive && authorized && !terminal && secure(selected()) &&
+        (!desk.recoveryExhausted || hasPicture()))
+        watchBoot(false);
     if (!boot || boot.id !== host.value || terminal || boot.retries >= 10) return stop(message);
     boot.picture = false;
     boot.retryAt = Date.now() + Math.min(8000,1000 * (boot.retries + 1));
@@ -492,7 +498,11 @@ function watchBoot(clearOld = true) {
         if (now-since >= 120000) {
             cancelBoot();
             if (!desk || !live) return stop('Video recovery timed out. Check host power and reconnect.');
-            if (!state.picture) status('No picture · check display','wait');
+            if (!state.picture && hasPicture()) state.picture = true;
+            if (!state.picture) {
+                desk.recoveryExhausted = true;
+                status('No picture · check display','wait');
+            }
             return metadata();
         }
         // Keep watching for relay loss after POST, GRUB and OS mode changes.
@@ -501,13 +511,21 @@ function watchBoot(clearOld = true) {
         if (live && now >= nextDraw) {
             if (hasPicture()) {
                 state.picture = true;
+                state.blankRetry = false;
                 return status('Connected','live');
             }
+            status('Connected · blank frame','wait');
             nextDraw = now+3000;
-            if (now < state.retryAt) requestFrame();
+            // Keep a responsive black relay alive through POST. Replacing it
+            // every few seconds can drop input right when setup becomes visible.
+            if (now < state.retryAt || state.blankRetry) requestFrame();
         }
         if (now < state.retryAt || repeatUntil || state.retries >= 10) return;
-        if (desk && !live && now-started < 18000) return;
+        if (live && state.blankRetry) return;
+        // The controller can take a minute to negotiate TLS from S5.
+        // Leave an in-progress handshake to its own timeout or socket close.
+        if (desk && !live) return;
+        if (live) state.blankRetry = true;
         state.retries++;
         state.retryAt = now+12000;
         if (desk) reopenVideo();
@@ -594,6 +612,8 @@ function stop(message, recovering = false) {
     screen.width = 0;
     $('empty').hidden = false;
     $('resolution').textContent = '';
+    $('resolution').classList.remove('reduced');
+    $('help').textContent = 'Video help';
     $('scale').disabled = $('input').disabled = true;
     ready(message);
 }
@@ -619,6 +639,7 @@ function connect() {
             // MeshCentral 1.3.2 passes the original ServerInit dimensions on resize.
             video.ScreenWidth = screen.width;
             video.ScreenHeight = screen.height;
+            relay.recoveryExhausted = false;
             if (boot) {
                 boot.picture = false;
                 boot.retryAt = Math.max(boot.retryAt,Date.now()+5000);
@@ -677,7 +698,9 @@ function menu(title, description, choices = []) {
     }
     if (!dialog.open) dialog.showModal();
 }
-$('help').onclick = () => menu('Blank or unreadable video?',
+$('help').onclick = () => desk?.m.kvmExt?.decimationState === 1 ?
+    menu('AMT is skipping pixels', 'AMT is halving both dimensions before the image reaches the browser. Zoom cannot restore missing strokes. Try a larger host console font, a 1920 × 1080 host mode or an HDMI emulator limited to 1080p. These changes apply on the managed machine.') :
+    menu('Blank or unreadable video?',
     'Check host power and connect the HDMI emulator before boot. For small text use 8-bit detail and 100% or 200% zoom. If AMT reports downsampling, use a 1080p host display mode or 1080p-only emulator. Zoom cannot restore missing pixels. Refresh or reconnect video under Settings.');
 $('power').onclick = () => {
     const n = selected();

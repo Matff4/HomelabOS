@@ -1,0 +1,17 @@
+[Unit]
+Description=Read QNetd status for HomelabOS
+
+[Service]
+User=coroqnetd
+ExecStart=/bin/sh -ec '/usr/bin/corosync-qnetd-tool -s && echo ---clients--- && /usr/bin/corosync-qnetd-tool -l && echo ---end---'
+Environment=LC_ALL=C
+StandardInput=null
+StandardOutput=socket
+RuntimeMaxSec=3
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+InaccessiblePaths=/etc/corosync/qnetd
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=

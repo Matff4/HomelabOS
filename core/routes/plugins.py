@@ -29,6 +29,13 @@ def _paths():
     return settings.apps_dir, settings.plugins_dir
 
 
+@router.get("/api/portal", dependencies=[Depends(console)])
+async def web_apps() -> list[dict]:
+    return [dict(id=key, name=item.manifest.name, **item.manifest.web.model_dump())
+            for key, item in sorted(_manager().plugins.items())
+            if item.enabled and item.manifest.web]
+
+
 @router.get("/api/plugin-settings", dependencies=[Depends(console)])
 async def plugin_settings() -> list[dict]:
     return [{"id": key, "name": item.manifest.name,

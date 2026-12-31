@@ -1,0 +1,13 @@
+[Unit]
+Description=Read-only QNetd report for HomelabOS
+
+[Socket]
+ListenStream=/run/hos-qdevice.sock
+SocketUser=matff
+SocketMode=0600
+Accept=yes
+MaxConnections=6
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

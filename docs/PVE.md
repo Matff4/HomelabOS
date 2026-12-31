@@ -1,5 +1,7 @@
 # Direct Proxmox VE monitoring
 
+With core 1.6+, Proxmox VE 2.1+ and the [management gateway](PORTAL.md), sign in at the Pi's HTTPS root and select **Proxmox VE**. Follow steps 3–5 below using the browser form instead of Dashboard Settings. Both interfaces manage the same encrypted connection. No collector or SSH tunnel is required for the portal.
+
 ## Connect or migrate
 
 1. Install core 1.5+ and update **Proxmox VE** in place to 2.x. Keep your layout and existing node pins. Version 1.x required the old core agent API. The new plugin monitors one cluster directly. It ignores old agent ID filters. No token is copied automatically.

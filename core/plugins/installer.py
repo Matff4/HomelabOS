@@ -144,7 +144,8 @@ def install_plugin(
             dep = manager.plugins.get(dependency)
             if not dep or not dep.enabled or dependency == key:
                 raise PluginInstallError(f"Install or repair {dependency} first", 409)
-        for relative in [manifest.backend, manifest.settings_page, *(item.entry for item in manifest.components)]:
+        for relative in [manifest.backend, manifest.settings_page, manifest.web.page if manifest.web else None,
+                         *(item.entry for item in manifest.components)]:
             if relative and not (plugin_root / relative).is_file():
                 raise PluginInstallError(f"Missing package file: {relative}")
 
