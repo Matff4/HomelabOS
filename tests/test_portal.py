@@ -19,7 +19,7 @@ def portal(monkeypatch, apps_dir, data_dir):
     with TestClient(create_app(), base_url=origin, client=("127.0.0.1", 41560)) as c:
         assert c.get("/api/portal").status_code == 403
         c.headers.update({"X-HomelabOS": "console", "Origin": origin})
-        for name in ("pve-2.2.1", "vpro-kvm-0.2.0", "qdevice-1.0.1", "vpro-amt-0.1.0"):
+        for name in ("pve-2.2.1", "vpro-kvm-0.2.0", "qdevice-1.0.1", "vpro-amt-0.2.0"):
             release = Path(__file__).parents[1] / "marketplace/releases" / (name + ".tar.gz")
             r = c.post("/api/plugins/install", json={"url": release.as_uri()})
             assert r.is_success, r.text
@@ -137,3 +137,52 @@ def test_amt_controls(portal, monkeypatch):
     assert writes==["on"]
     with pytest.raises(module.ProtocolError):
         module.verify(type("Socket",(),{"getpeercert":lambda *a,**k:b"changed"})(),host)
+
+
+def test_amt_decimation(portal):
+    import asyncio
+    import struct
+
+    module = sys.modules["homelabos.plugins.vpro-amt"]
+
+    class Stream:
+        def __init__(self):
+            self.writes, self.events = [], []
+
+        def write(self, packet):
+            self.writes.append(packet)
+
+        async def drain(self):
+            pass
+
+        async def send_json(self, event):
+            self.events.append(event)
+
+        async def send_bytes(self, pixels):
+            self.events.append(pixels)
+
+    def reply(payload):
+        return struct.pack("!B3xI", 3, len(payload)) + payload
+
+    async def run():
+        reader, stream = asyncio.StreamReader(), Stream()
+        ext = b"\0KvmExtCmd\0"
+        # An acknowledgement alone does not prove that the video is native.
+        reader.feed_data(reply(ext+b"\x01\x02\x01")+reply(ext+b"\x02\0"))
+        reader.feed_data(reply(ext+b"\x01\x01\x01")+reply(b"ignore"))
+        reader.feed_data(struct.pack("!BBHHHHHi", 0,0,1,0,0,1,1,0)+b"\x00\xf8")
+        reader.feed_data(struct.pack("!BBHHHHHi", 0,0,1,0,0,4096,2160,-223))
+        reader.feed_data(reply(ext+b"\x01\x01\x00"))
+        reader.feed_data(struct.pack("!B3xI",3,4097))
+        with pytest.raises(module.ProtocolError, match="Oversized"):
+            await module.frames(stream,reader,stream,2048,1080)
+        assert stream.events == [
+            {"width":2048,"height":1080}, {"decimated":True}, {"decimated":True},
+            struct.pack("!HHHH",0,0,1,1)+b"\x00\xf8",
+            {"width":4096,"height":2160}, {"decimated":False},
+        ]
+        assert [p[8:] for p in stream.writes if p[0]==6] == [
+            ext+b"\x01",ext+b"\x02\x01",ext+b"\x01",ext+b"\x01",
+        ]
+
+    asyncio.run(run())

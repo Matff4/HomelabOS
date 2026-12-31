@@ -22,6 +22,22 @@ The password is entered interactively and stored in the encrypted vpro-amt recor
 
 Choose a controller and Connect. Video opens in view-only mode. Enable input to focus the display and use the keyboard, mouse or function-key strip. Hard reset and hard off interrupt guests immediately. Power commands require a short-lived confirmation. This first version has no ISO or serial redirection and no automatic host reboot. Fit and zoom cannot restore pixels omitted by firmware.
 
+## Reading the console
+
+The viewer starts wide displays in **Text** mode at the top left. Use **Fit** for the whole display. **Zoom area** switches to view only. Drag a rectangle around a section or click to center it. Drag the enlarged image to pan. Enable input again when ready to control the host.
+
+On HD and larger frames the driver asks for the [Intel RFB capture state](https://software.intel.com/sites/manageability/AMT_Implementation_and_Reference_Guide/WordDocuments/RFB_Extensions.htm). When AMT reports reduced capture, the driver requests native capture once per connection if the mode allows it. This can increase bandwidth. It never writes the controller's [saved capture policy](https://software.intel.com/sites/manageability/AMT_Implementation_and_Reference_Guide/HTMLDocuments/WS-Management_Class_Reference/IPS_KVMRedirectionSettingData.htm). The half-resolution warning follows the reported active state even if the request succeeded.
+
+If letters look broken, **Text help** shows a temporary Linux virtual console workaround. For an 8 × 16 font, [setfont -d](https://manpages.debian.org/trixie/kbd/setfont.8.en.html) repeats each pixel in both directions before AMT captures the screen. Run once from a readable root shell on the host. Adjust tty1 if the display uses a different virtual terminal. Keep the saved font until restored.
+
+```sh
+setfont -C /dev/tty1 -O /run/hos-font.psf && setfont -C /dev/tty1 -d /run/hos-font.psf
+# Restore in the same boot
+setfont -C /dev/tty1 /run/hos-font.psf
+```
+
+This affects the Linux console only. For firmware and boot menus, try an HDMI emulator that advertises at most 1920 × 1080 at the next planned boot.
+
 ## Rollback
 
 End direct sessions, remove HOS_LOCAL_ADMIN from the environment, enable and start hos-mesh, then restart hos-kvm. Verify the original login and vPro-KVM tile before removing the pilot files. To revert the entire binary, restore the saved gateway, environment and unit together. Revoke temporary credentials on both controllers when testing ends and update or remove their encrypted records. Retire the temporary administrator verifier and root-only setup file once the replacement login works.
