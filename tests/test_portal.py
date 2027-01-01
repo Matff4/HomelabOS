@@ -19,7 +19,7 @@ def portal(monkeypatch, apps_dir, data_dir):
     with TestClient(create_app(), base_url=origin, client=("127.0.0.1", 41560)) as c:
         assert c.get("/api/portal").status_code == 403
         c.headers.update({"X-HomelabOS": "console", "Origin": origin})
-        for name in ("pve-2.2.1", "vpro-kvm-0.2.0", "qdevice-1.0.2", "vpro-amt-0.4.0"):
+        for name in ("pve-2.2.1", "vpro-kvm-0.2.0", "qdevice-1.0.3", "vpro-amt-0.4.0"):
             release = Path(__file__).parents[1] / "marketplace/releases" / (name + ".tar.gz")
             r = c.post("/api/plugins/install", json={"url": release.as_uri()})
             assert r.is_success, r.text

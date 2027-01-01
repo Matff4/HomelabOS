@@ -63,9 +63,10 @@ Confirm required TLS and client certificates, the correct bind address and a wor
 Check [Proxmox external vote support](https://github.com/proxmox/pve-docs/blob/master/pvecm.adoc#corosync-external-vote-support) before proceeding. Check `pvecm status` on both nodes. Only continue with a healthy, quorate two-member cluster, both online, no existing QDevice. A third offline member still counts. Resolve membership separately first.
 
 1. Install `corosync-qdevice` on both nodes.
-2. Arrange authorized root SSH from the setup node to the Pi and verify its host key. Review any added access afterwards. No cluster private key is needed on the Pi.
+2. In QDevice, save the setup node’s route source IPv4 address first. Follow **Configuration Instructions** steps 3–5 in two root shells. [Proxmox uses the setup node’s RSA identity](https://github.com/proxmox/pve-cluster/blob/master/src/PVE/CLI/pvecm.pm) to set up QDevice. Copy only its /root/.ssh/id_rsa.pub line into the Pi shell. Compare the node key fingerprint before appending the entry and the Pi host fingerprint on the first SSH connection. The generated entry grants root commands from that one address for 30 minutes on OpenSSH with [expiry-time support](https://man.openbsd.org/sshd.8#AUTHORIZED_KEYS_FILE_FORMAT). Existing keys and password policy stay in place. Both SSH tests should print the Pi hostname.
 3. Run `pvecm qdevice setup <PI-IP>` once on one PVE node. Use the command shown in the portal.
 4. Verify `pvecm status` and `corosync-qdevice-tool -s` on both nodes. Check three expected votes, quorum of two and an active QDevice. The portal's connection count alone cannot prove quorum.
+5. On the Pi follow step 8 to remove the tagged setup entry and check for additional keys copied by Proxmox, including after a failed attempt. Expiry only applies to the tagged entry and only to new logins.
 
 Remove the QDevice in Proxmox before changing membership or retiring the witness. Plan maintenance with the cluster healthy.
 
