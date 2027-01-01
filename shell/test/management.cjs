@@ -57,7 +57,7 @@ const path=require('node:path');
             window.portalStream=m=>{if(m.bytes)sent.push(Array.from(new Uint8Array(m.bytes)));};
         });
         await p.goto('https://test.invalid/vpro-amt/web.html');
-        for(const name of ['Power on to UEFI','Hard reset to UEFI']){
+        for(const name of ['Power on to UEFI','Hard reset to UEFI','Power cycle to UEFI']){
             await p.click('#power');
             await p.getByText(name,{exact:true}).click();
             assert((await p.textContent('#impact')).includes('UEFI setup'));
