@@ -19,7 +19,7 @@ def portal(monkeypatch, apps_dir, data_dir):
     with TestClient(create_app(), base_url=origin, client=("127.0.0.1", 41560)) as c:
         assert c.get("/api/portal").status_code == 403
         c.headers.update({"X-HomelabOS": "console", "Origin": origin})
-        for name in ("pve-2.2.1", "vpro-kvm-0.2.0", "qdevice-1.0.1", "vpro-amt-0.3.1"):
+        for name in ("pve-2.2.1", "vpro-kvm-0.2.0", "qdevice-1.0.1", "vpro-amt-0.3.2"):
             release = Path(__file__).parents[1] / "marketplace/releases" / (name + ".tar.gz")
             r = c.post("/api/plugins/install", json={"url": release.as_uri()})
             assert r.is_success, r.text
@@ -129,12 +129,20 @@ def test_amt_controls(portal, monkeypatch):
     assert "test-only" not in portal.get(base+"hosts").text
     assert portal.post(base+"status",json={"slot":"other"}).status_code==400
     writes=[]
-    monkeypatch.setattr(module,"power",lambda cfg,action:writes.append(action))
+    monkeypatch.setattr(module,"power",lambda cfg,action:writes.append(action) or {"accepted":True})
     ticket=portal.post(base+"prepare",json=dict(slot="fixture",action="on")).json()
     assert not writes
     assert portal.post(base+"power",json=ticket).is_success
     assert portal.post(base+"power",json=ticket).status_code==409
     assert writes==["on"]
+    token=portal.post(base+"prepare",json=dict(slot="fixture",action="reset")).json()
+    job=portal.post(base+"power",json={**token,"background":True}).json()["job"]
+    for _ in range(50):
+        response=portal.post(base+"status",json=dict(slot="fixture",job=job)).json()
+        if not response.get("running"):
+            break
+    assert response=={"accepted":True} and writes==["on","reset"]
+    assert portal.post(base+"power",json=token).status_code==409
     with pytest.raises(module.ProtocolError):
         module.verify(type("Socket",(),{"getpeercert":lambda *a,**k:b"changed"})(),host)
 
@@ -163,6 +171,7 @@ def test_uefi(portal, monkeypatch, action, state, code):
                 assert m.field(ET.fromstring(body),"BIOSSetup")=="true"
                 assert m.field(ET.fromstring(body),"BootguardStatus")=="3"
                 flags.find("BIOSSetup").text="true"
+                flags.find("OptionsCleared").text="false"
             return envelope
         xml=ET.fromstring(f'<root xmlns:a="{m.ADDR}" xmlns:w="{m.WS}">{body}</root>')
         if resource=="CIM_BootService":
@@ -177,7 +186,11 @@ def test_uefi(portal, monkeypatch, action, state, code):
     assert not calls
     monkeypatch.setattr(m,"status_of",lambda h:{"state":state})
     assert m.power({},action)["accepted"]
-    assert calls==["Get","Get","Put","Get","SetBootConfigRole","RequestPowerStateChange"]
+    assert calls==["Get","Get","SetBootConfigRole","Put","Get","RequestPowerStateChange"]
+    # A cleared BIOSSetup=true is reusable on the next explicit confirmation.
+    flags.find("OptionsCleared").text="true"
+    assert m.power({},action)["accepted"]
+    flags.find("OptionsCleared").text="false"
     with pytest.raises(m.ProtocolError):
         m.power({},action)
     assert calls[-2:]==["Get","Get"]
