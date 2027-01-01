@@ -19,7 +19,7 @@ def portal(monkeypatch, apps_dir, data_dir):
     with TestClient(create_app(), base_url=origin, client=("127.0.0.1", 41560)) as c:
         assert c.get("/api/portal").status_code == 403
         c.headers.update({"X-HomelabOS": "console", "Origin": origin})
-        for name in ("pve-2.2.1", "vpro-kvm-0.2.0", "qdevice-1.0.1", "vpro-amt-0.2.0"):
+        for name in ("pve-2.2.1", "vpro-kvm-0.2.0", "qdevice-1.0.1", "vpro-amt-0.3.0"):
             release = Path(__file__).parents[1] / "marketplace/releases" / (name + ".tar.gz")
             r = c.post("/api/plugins/install", json={"url": release.as_uri()})
             assert r.is_success, r.text
@@ -137,6 +137,45 @@ def test_amt_controls(portal, monkeypatch):
     assert writes==["on"]
     with pytest.raises(module.ProtocolError):
         module.verify(type("Socket",(),{"getpeercert":lambda *a,**k:b"changed"})(),host)
+
+
+@pytest.mark.parametrize("action,state,code", [("on_uefi","8",2),("reset_uefi","2",10)])
+def test_uefi(portal, monkeypatch, action, state, code):
+    from xml.etree import ElementTree as ET
+    m = sys.modules["homelabos.plugins.vpro-amt"]
+    calls = []
+    flags = ET.fromstring("<data><OptionsCleared>true</OptionsCleared><InstanceID>boot</InstanceID>"
+                          "<ElementName>boot</ElementName></data>")
+    for key in ("BIOSPause BIOSSetup BootMediaIndex ConfigurationDataReset FirmwareVerbosity "
+                "ForcedProgressEvents IDERBootDevice LockKeyboard LockPowerButton LockResetButton "
+                "LockSleepButton ReflashBIOS UseIDER UseSOL UseSafeMode UserPasswordBypass").split():
+        ET.SubElement(flags,key).text = "false"
+    def fake(host, resource, method, body=""):
+        calls.append(method.rsplit("/",1)[1])
+        if resource=="AMT_BootCapabilities":
+            return ET.fromstring("<data><BIOSSetup>true</BIOSSetup></data>")
+        if resource=="AMT_BootSettingData":
+            if body:
+                assert m.field(ET.fromstring(body),"BIOSSetup")=="true"
+                flags.find("BIOSSetup").text="true"
+            return flags
+        xml=ET.fromstring(f'<root xmlns:a="{m.ADDR}" xmlns:w="{m.WS}">{body}</root>')
+        if resource=="CIM_BootService":
+            assert m.field(xml,"Role")=="1"
+        else:
+            assert resource=="CIM_PowerManagementService" and m.field(xml,"PowerState")==str(code)
+        return ET.fromstring("<r><ReturnValue>0</ReturnValue></r>")
+    monkeypatch.setattr(m,"soap",fake)
+    monkeypatch.setattr(m,"status_of",lambda h:{"state":"3"})
+    with pytest.raises(m.ProtocolError):
+        m.power({},action)
+    assert not calls
+    monkeypatch.setattr(m,"status_of",lambda h:{"state":state})
+    assert m.power({},action)["accepted"]
+    assert calls==["Get","Get","Put","Get","SetBootConfigRole","RequestPowerStateChange"]
+    with pytest.raises(m.ProtocolError):
+        m.power({},action)
+    assert calls[-2:]==["Get","Get"]
 
 
 def test_amt_decimation(portal):

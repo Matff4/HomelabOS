@@ -24,6 +24,8 @@ Choose a controller and Connect. Video opens in view-only mode. Enable input to 
 
 ## Reading the console
 
+For BIOS setup choose **Power → Power on to UEFI** on a shut-down host. **Hard reset to UEFI** immediately interrupts a running host and all guests. Check quorum and migrate workloads first. After confirmation the plugin checks host state and boot capabilities, requests BIOSSetup, checks readback and selects the [Intel single-use boot role](https://software.intel.com/sites/manageability/AMT_Implementation_and_Reference_Guide/WordDocuments/bootconfigurationdetails.htm) before sending power. If the sequence fails after staging, boot options may remain pending. Verify before retrying. An accepted request does not prove that the BIOS honored it.
+
 The viewer starts wide displays in **Text** mode at the top left. Use **Fit** for the whole display. **Zoom area** switches to view only. Drag a rectangle around a section or click to center it. Drag the enlarged image to pan. Enable input again when ready to control the host.
 
 On HD and larger frames the driver asks for the [Intel RFB capture state](https://software.intel.com/sites/manageability/AMT_Implementation_and_Reference_Guide/WordDocuments/RFB_Extensions.htm). When AMT reports reduced capture, the driver requests native capture once per connection if the mode allows it. This can increase bandwidth. It never writes the controller's [saved capture policy](https://software.intel.com/sites/manageability/AMT_Implementation_and_Reference_Guide/HTMLDocuments/WS-Management_Class_Reference/IPS_KVMRedirectionSettingData.htm). The half-resolution warning follows the reported active state even if the request succeeded.
