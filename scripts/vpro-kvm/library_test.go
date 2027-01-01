@@ -43,6 +43,9 @@ func TestSharedImages(t *testing.T) {
 		t.Fatal("changed content")
 	}
 	request("read", name, nil, 404)
+	a.mounts.jobs = map[string]*disc{"fixture": {direct: true, Name: name, State: "attached"}}
+	request("delete", name, nil, 409)
+	delete(a.mounts.jobs, "fixture")
 	request("delete", name, nil, 204)
 	request("read", name, nil, 404)
 	files, err := os.ReadDir(a.library)

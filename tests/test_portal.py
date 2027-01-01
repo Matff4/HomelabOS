@@ -19,7 +19,7 @@ def portal(monkeypatch, apps_dir, data_dir):
     with TestClient(create_app(), base_url=origin, client=("127.0.0.1", 41560)) as c:
         assert c.get("/api/portal").status_code == 403
         c.headers.update({"X-HomelabOS": "console", "Origin": origin})
-        for name in ("pve-2.2.1", "vpro-kvm-0.2.0", "qdevice-1.0.1", "vpro-amt-0.3.4"):
+        for name in ("pve-2.2.1", "vpro-kvm-0.2.0", "qdevice-1.0.2", "vpro-amt-0.4.0"):
             release = Path(__file__).parents[1] / "marketplace/releases" / (name + ".tar.gz")
             r = c.post("/api/plugins/install", json={"url": release.as_uri()})
             assert r.is_success, r.text
@@ -121,9 +121,10 @@ def test_amt_controls(portal, monkeypatch):
     module = sys.modules["homelabos.plugins.vpro-amt"]
     base="/api/plugins/vpro-amt/"
     assert portal.get(base+"hosts").json()==[]
-    with pytest.raises(WebSocketDisconnect):
-        with portal.websocket_connect(base+"screen/fixture"):
-            pytest.fail("A browser must not connect directly to core")
+    for channel in ("screen", "ider"):
+        with pytest.raises(WebSocketDisconnect):
+            with portal.websocket_connect(base+channel+"/fixture"):
+                pytest.fail("A browser must not connect directly to core")
     host=dict(ip="192.0.2.5",password="test-only",user="admin",fingerprint="a"*64)
     module.store.write({"fixture":host})
     assert "test-only" not in portal.get(base+"hosts").text
@@ -284,3 +285,30 @@ def test_amt_decimation(portal):
         ]
 
     asyncio.run(run())
+
+
+def test_direct_storage_handshake(portal):
+    import asyncio
+    import struct
+
+    module = sys.modules["homelabos.plugins.vpro-amt"]
+    sent = []
+
+    class Writer:
+        def write(self, data):
+            sent.append(data)
+
+    def reply(status, kind, payload=b""):
+        return struct.pack("<BB2xBI", 20, status, kind, len(payload)) + payload
+
+    async def handshake():
+        reader = asyncio.StreamReader()
+        reader.feed_data(b"\x11" + bytes(12) + reply(0, 0, b"\x04")
+                         + reply(1, 4, b"\x03lab\x03abc\x04auth") + reply(0, 4))
+        reader.feed_eof()
+        await module.redirect(reader, Writer(), dict(user="admin", password="fixture"), storage=True)
+
+    asyncio.run(handshake())
+    assert sent[0] == b"\x10\0\0\0IDER"
+    assert len(sent) == 4  # No KVM command after the digest response.
+    assert b"fixture" not in b"".join(sent)

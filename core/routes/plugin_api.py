@@ -22,6 +22,7 @@ def _manager():
 
 
 @router.websocket("/api/plugins/vpro-amt/screen/{slot}")
+@router.websocket("/api/plugins/vpro-amt/ider/{slot}")
 async def amt_screen(ws: WebSocket, slot: str):
     if (not ws.client or ws.client.host != "127.0.0.1"
             or ws.headers.get("host") != f"127.0.0.1:{settings.port}"
@@ -33,7 +34,8 @@ async def amt_screen(ws: WebSocket, slot: str):
     if backend is None:
         await ws.close(code=1008)
         return
-    scope = dict(ws.scope, path=f"/screen/{slot}", root_path="", route=None)
+    channel = ws.url.path.split("/")[-2]
+    scope = dict(ws.scope, path=f"/{channel}/{slot}", root_path="", route=None)
     await backend(scope, ws.receive, ws.send)
 
 

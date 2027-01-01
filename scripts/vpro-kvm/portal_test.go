@@ -29,8 +29,12 @@ func (f fakeCore) RoundTrip(r *http.Request) (*http.Response, error) {
 	case r.Header.Get("Cookie") != "" || r.Header.Get("X-HomelabOS") != "console" || r.Header.Get("Origin") != coreOrigin:
 		w.WriteHeader(403)
 	case r.URL.Path == "/api/portal":
-		w.WriteString(`[{"id":"pve","name":"Proxmox VE","page":"src/web.html","routes":{"connection":["GET","PUT","DELETE"]}},{"id":"qdevice","name":"QDevice","page":"src/web.html","routes":{"witness":["GET","PUT"]}},{"id":"vpro-kvm","name":"KVM"}]`)
-	case r.URL.Path == "/apps/pve/src/web.html" || r.URL.Path == "/apps/qdevice/src/web.html":
+		w.WriteString(`[{"id":"pve","name":"Proxmox VE","page":"src/web.html","routes":{"connection":["GET","PUT","DELETE"]}},{"id":"qdevice","name":"QDevice","page":"src/web.html","routes":{"witness":["GET","PUT"]}},{"id":"vpro-kvm","name":"KVM"},{"id":"vpro-amt","name":"Direct","page":"src/web.html","routes":{"hosts":["GET"],"status":["POST"],"boot":["POST"],"inventory":["POST"]}}]`)
+	case r.URL.Path == "/api/plugins/vpro-amt/hosts":
+		w.WriteString(`[{"slot":"fixture","ip":"192.0.2.1"}]`)
+	case strings.HasPrefix(r.URL.Path, "/api/plugins/vpro-amt/"):
+		w.WriteString(`{"power":"On"}`)
+	case r.URL.Path == "/apps/vpro-amt/src/web.html" || r.URL.Path == "/apps/pve/src/web.html" || r.URL.Path == "/apps/qdevice/src/web.html":
 		raw, err := os.ReadFile(filepath.Join(f.pages, strings.TrimPrefix(r.URL.Path, "/apps/")))
 		if err != nil {
 			return nil, err
@@ -94,9 +98,19 @@ func TestPortalAccess(t *testing.T) {
 	check("GET", entry, true, false, 404)
 	check("GET", url, false, false, 401)
 	check("GET", url, true, false, 403)
+	const list = "/plugins/vpro-amt/api/iso-list"
+	a.library = t.TempDir()
+	check("GET", list, false, false, 401)
+	check("GET", list, true, false, 403)
 	s.enrolled = true
+	check("GET", list, true, false, 404)
 	check("GET", url, true, false, 404)
 	s.admin = true
+	check("GET", list, true, false, 200)
+	check("GET", "/plugins/vpro-amt/api/iso-delete", true, false, 405)
+	check("POST", "/plugins/vpro-amt/api/iso-save", true, false, 403)
+	check("POST", "/plugins/vpro-amt/api/iso-attach", true, true, 403)
+	check("GET", "/plugins/vpro-amt/ider/fixture", true, false, 404)
 	check("GET", url, true, false, 200)
 	check("PUT", url, true, false, 403)
 	check("POST", url, true, true, 404)
@@ -137,6 +151,7 @@ func TestPortalBrowser(t *testing.T) {
 		}
 	}))
 	defer mesh.Close()
+	a.library = t.TempDir()
 	a.address = mesh.Listener.Addr().String()
 	srv := httptest.NewUnstartedServer(nil)
 	srv.Config.Handler = addresses{primary: "192.0.2.1", alias: srv.Listener.Addr().String()}.management(a.network, a, true)

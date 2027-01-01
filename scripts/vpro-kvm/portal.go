@@ -184,6 +184,10 @@ func (a *consoleAPI) portal(w http.ResponseWriter, r *http.Request) {
 		if app.ID != matched[1] || app.ID == "vpro-kvm" {
 			continue
 		}
+		if app.ID == "vpro-amt" && admin && strings.HasPrefix(matched[2], "api/iso-") {
+			a.directISO(w, r, s, strings.TrimPrefix(matched[2], "api/"))
+			return
+		}
 		serveWebApp(ctx, w, r, app, matched[2])
 		return
 	}

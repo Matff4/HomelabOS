@@ -1,6 +1,6 @@
 # Direct Intel AMT pilot
 
-Core 1.7 and the separate vpro-amt package serve the console at `/plugins/vpro-amt/`. Management uses WS-Man over 16993. The plugin handles Intel redirection authentication and reads RGB565 video over 16995. It checks the configured certificate fingerprint on both sockets before sending credentials. A dedicated TLS context supports the firmware’s legacy server hello. There is no global TLS change. No MeshCentral process, redirection relay, management database or client assets are needed in standalone mode.
+Core 1.7 and the separate vpro-amt package serve the console at `/plugins/vpro-amt/`. Management uses WS-Man over 16993. The plugin handles Intel redirection authentication and reads RGB565 video over 16995. It checks the configured certificate fingerprint on both sockets before sending credentials. A dedicated TLS context supports the firmware’s legacy server hello. There is no global TLS change. Standalone mode uses no MeshCentral service or login. The optional virtual drive uses its separately installed disc codec.
 
 ## Local pilot authentication
 
@@ -20,7 +20,19 @@ Install vPro AMT from Marketplace. Provision one entry per host from the core wo
 
 The password is entered interactively and stored in the encrypted vpro-amt record. Repeat the command to rotate credentials. Close active sessions before removing a record with `scripts/provision-amt.py node-01 --remove`. Verify AMT's TLS listener and KVM service are enabled. The plugin never changes those settings. Intel documents the [listener](https://software.intel.com/sites/manageability/AMT_Implementation_and_Reference_Guide/HTMLDocuments/WS-Management_Class_Reference/AMT_RedirectionService.htm) and [KVM service](https://software.intel.com/sites/manageability/AMT_Implementation_and_Reference_Guide/HTMLDocuments/WS-Management_Class_Reference/CIM_KVMRedirectionSAP.htm) separately.
 
-Choose a controller and Connect. Video opens in view-only mode. Enable input to focus the display and use the keyboard, mouse or function-key strip. Hard reset and hard off interrupt guests immediately. Power commands require a short-lived confirmation. This first version has no ISO or serial redirection and no automatic host reboot. Fit and zoom cannot restore pixels omitted by firmware.
+Choose a controller and Connect. Video opens in view-only mode. Enable input to focus the display and use the keyboard, mouse or function-key strip. Hard reset and hard off interrupt guests immediately. Power commands require a short-lived confirmation. Serial redirection is unavailable. Fit and zoom cannot restore pixels omitted by firmware.
+
+## Shared recovery images
+
+In **vPro AMT**, select a host and open **ISO library**. Upload an ISO 9660 image once, or select an existing one. The private library on the Pi holds 8 GiB. Each image must be smaller than 2 GiB and contain whole 2048-byte sectors. Keep the tab open during upload.
+
+**Attach for 8 hours** presents a read-only virtual DVD at the next boot. Wait for **attached** before booting. Choose the DVD in the firmware boot menu yourself. Attaching never sends power commands or changes boot order. You can choose 48 hours before attaching. **Extend to 48 hours** resets the deadline to 48 hours from the click.
+
+The Pi keeps serving the image after browser disconnect or logout. Reopen the library on the same host to see the expiry or detach. Each host has one drive and can use the same image simultaneously. In-use images cannot be deleted. Disconnecting AMT, restarting the gateway or core, updating the plugin or losing Pi power ends redirection. There is no automatic remount. Wait for installations to finish before maintenance.
+
+### Installing the drive worker
+
+Use vPro AMT 0.4.0 with the matching core routes and rebuilt gateway. Enable Intel storage redirection and its TLS listener on the target. On the Pi, keep the existing private library in /var/lib/hos-kvm. Install scripts/vpro-kvm/ider.cjs to /usr/local/lib/hos-kvm/ider.cjs alongside the existing ider/node and ider/amt-ider-module.js. For a fresh install with the pinned 1.3.2 source package staged, install-ider.sh copies the worker, runtime and license without starting MeshCentral. Run the installed worker test with the --direct flag from the worker directory. The plugin authenticates directly against the pinned controller over TLS. Only the authenticated worker stream passes through the internal loopback WebSocket.
 
 ## Reading the console
 
