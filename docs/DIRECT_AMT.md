@@ -36,7 +36,7 @@ For BIOS setup choose **Power → Power on to UEFI** on a shut-down host. **Hard
 
 The viewer closes its stream before sending a power action and polls for the result on the Pi. If it was connected, it attempts to restore video in view-only mode after startup or reset. Cancel stops video retries. Power commands never repeat automatically.
 
-The viewer starts in **Fit**. **Zoom area** switches to view only. Drag a rectangle around a section or click to center it. Drag the enlarged image to pan. Enable input again when ready to control the host.
+The viewer starts in **Fit** and centers the image in the space available above the keyboard, including in fullscreen. **Zoom area** switches to view only. Drag a rectangle around a section or click to center it. Drag the enlarged image to pan. Enable input again when ready to control the host.
 
 On HD and larger frames the driver asks for the [Intel RFB capture state](https://software.intel.com/sites/manageability/AMT_Implementation_and_Reference_Guide/WordDocuments/RFB_Extensions.htm). When AMT reports reduced capture, the driver requests native capture once per connection if the mode allows it. This can increase bandwidth. It never writes the controller's [saved capture policy](https://software.intel.com/sites/manageability/AMT_Implementation_and_Reference_Guide/HTMLDocuments/WS-Management_Class_Reference/IPS_KVMRedirectionSettingData.htm).
 
