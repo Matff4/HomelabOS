@@ -52,11 +52,18 @@ const path=require('node:path');
         }
         await p.setViewportSize({width:1280,height:320});
         await p.addInitScript(()=>{
-            window.portal=async r=>r==='hosts'?[{slot:'fixture',ip:'192.0.2.1'}]:{power:'On',model:'Test',kvm:'6'};
+            window.portal=async r=>{
+                if(r==='hosts')return [{slot:'fixture',ip:'192.0.2.1'}];
+                if(r==='boot')return {event:'UEFI setup',timestamp:1700000000};
+                if(r==='inventory')throw Error('Inventory timeout');
+                return {power:'On'};
+            };
             window.sent=[];
             window.portalStream=m=>{if(m.bytes)sent.push(Array.from(new Uint8Array(m.bytes)));};
         });
         await p.goto('https://test.invalid/vpro-amt/web.html');
+        await p.getByText('Last POST · UEFI setup',{exact:false}).waitFor();
+        assert.equal(await p.textContent('#state'),'On');
         for(const name of ['Power on to UEFI','Hard reset to UEFI','Power cycle to UEFI']){
             await p.click('#power');
             await p.getByText(name,{exact:true}).click();
@@ -132,6 +139,19 @@ const path=require('node:path');
         await p.click('#confirm');
         await p.waitForFunction(()=>window.ops.includes('open'),null,{timeout:10000});
         assert.deepEqual(await p.evaluate(()=>ops),['close','power','open']);
+        await resize(800,600);
+        assert.equal(await p.getAttribute('#input','aria-pressed'),'false');
+        const pixel=value=>p.evaluate(v=>window.dispatchEvent(new CustomEvent('portal-frame',{
+            detail:new Uint8Array([0,0,0,0,0,1,0,1,0,v]).buffer
+        })),value);
+        await pixel(0);
+        await p.locator('#blank').waitFor({timeout:7000});
+        assert.equal(await p.evaluate(()=>retryUntil),0);
+        await pixel(248);
+        assert(await p.isHidden('#blank'));
+        await p.evaluate(()=>window.dispatchEvent(new CustomEvent('portal-frame',{detail:'closed'})));
+        await p.waitForFunction(()=>ops.filter(op=>op==='open').length===2);
+        assert.deepEqual(await p.evaluate(()=>ops),['close','power','open','close','open']);
         await resize(800,600);
         assert.equal(await p.getAttribute('#input','aria-pressed'),'false');
         await p.click('#toggle');

@@ -24,6 +24,12 @@ Choose a controller and Connect. Video opens in view-only mode. Enable input to 
 
 ## Reading the console
 
+**Last POST** shows the newest firmware progress entry found in the last 32 Intel AMT log records, with the controller timestamp in UTC. It can describe an earlier boot. A setup event indicates that firmware reached that stage. It cannot establish that the screen is visible. The viewer omits the indicator if no relevant event is available. The [Intel event log API](https://software.intel.com/sites/manageability/AMT_Implementation_and_Reference_Guide/HTMLDocuments/WS-Management_Class_Reference/AMT_MessageLog.htm) requires event log read access.
+
+An all-black frame is a working video transport with no visible image. Leave it connected while changing displays. If a physical monitor makes UEFI visible but a headless plug does not, try an EDID emulator that can learn the working monitor and retain it without the monitor connected. GRUB and the Linux display driver start too late to change UEFI setup. Do not retry a power command just because the screen is black.
+
+Power status and video travel over separate connections. A status timeout shows **Power unknown**. An inventory timeout leaves a successful power reading intact. On a lost video connection the viewer can reconnect in view-only mode without replaying inputs or power actions. Refresh the browser page after updating an already open viewer.
+
 The Power menu queries available transitions each time it opens. Disconnect video and reopen Power if a transition is missing or rejected. Hard reset uses AMT state 10. Power cycle uses state 5 on the selected host only and requires a separate confirmation. Neither action operates the rack PDU. A failed reset never triggers an automatic power cycle. Firmware code 2 is an unspecified rejection, including unsupported transitions.
 
 For BIOS setup choose **Power → Power on to UEFI** on a shut-down host. **Hard reset to UEFI** immediately interrupts a running host and all guests. After confirmation the plugin checks host state and boot capabilities, selects the single-use role **before** the [Intel boot settings write](https://software.intel.com/sites/manageability/AMT_Implementation_and_Reference_Guide/HTMLDocuments/WS-Management_Class_Reference/AMT_BootSettingData.htm), and checks BIOSSetup readback before sending power. A previously cleared BIOSSetup flag can remain true. Uncleared options still block a new override. An accepted request does not prove that the BIOS honored it.
