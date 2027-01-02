@@ -58,15 +58,52 @@ corosync-qnetd-tool -s
 
 Confirm required TLS and client certificates, the correct bind address and a working status report. Install **QDevice** from Marketplace. The socket supplies read-only reports. Removing the plugin does not stop QNetd.
 
+### Optional SSH setup helper
+
+Install QDevice 1.1.0 and the matching gateway. The authenticated gateway alone can call a separate, socket-activated helper. The kiosk API and monitor settings cannot approve nodes. No private key leaves Proxmox.
+
+On each setup candidate, run the following in a trusted root shell. Replace PI_IP with the witness address.
+
+```sh
+ssh-keygen -lf /root/.ssh/id_rsa.pub
+ip route get PI_IP
+```
+
+Record the SHA256 fingerprint and the source address after `src`. Verify them independently for each node. On the Pi check `sshd -T` for public key authentication, key-only root login and the secondary `.ssh/authorized_keys2` path. Confirm that file is unused and that OpenSSH supports [expiry-time](https://man.openbsd.org/sshd.8#AUTHORIZED_KEYS_FILE_FORMAT). The helper leaves the primary authorized_keys file alone.
+
+Install from the core checkout as root on the Pi. Keep the node policy outside Git.
+
+```sh
+apt install python3-cryptography
+install -D -m 644 scripts/qdevice/access.py /usr/local/lib/hos-qdevice/access.py
+install -m 644 scripts/qdevice/hos-qdevice-access.socket scripts/qdevice/hos-qdevice-access@.service /etc/systemd/system/
+sudoedit /etc/hos-qdevice-access.json
+chown root:root /etc/hos-qdevice-access.json
+chmod 600 /etc/hos-qdevice-access.json
+systemctl daemon-reload
+systemctl enable --now hos-qdevice-access.socket
+```
+
+Use one or two entries. Substitute the verified addresses and complete fingerprints. Omit unapproved nodes. Use unique fingerprints and addresses. Edits take effect on the next request. Revoke active access before changing the policy.
+
+```json
+{
+  "pve-01": {"ip": "192.0.2.1", "fingerprint": "SHA256:REPLACE_WITH_FIRST_FINGERPRINT"},
+  "pve-02": {"ip": "192.0.2.2", "fingerprint": "SHA256:REPLACE_WITH_SECOND_FINGERPRINT"}
+}
+```
+
+Only one node can have an active grant. The helper validates the pasted RSA public key against the selected node, drops the comment and creates a restricted source-specific entry for 30 minutes. The key permits root commands, including file transfers. OpenSSH enforces expiry even while the helper is stopped. The next helper request removes an expired entry. Revoke before removing the plugin or disabling the helper. Established sessions can outlive revocation.
+
 ### Pair separately
 
 Check [Proxmox external vote support](https://github.com/proxmox/pve-docs/blob/master/pvecm.adoc#corosync-external-vote-support) before proceeding. Check `pvecm status` on both nodes. Only continue with a healthy, quorate two-member cluster, both online, no existing QDevice. A third offline member still counts. Resolve membership separately first.
 
 1. Install `corosync-qdevice` on both nodes.
-2. In QDevice, save the setup node’s route source IPv4 address first. Follow **Configuration Instructions** steps 3–5 in two root shells. [Proxmox uses the setup node’s RSA identity](https://github.com/proxmox/pve-cluster/blob/master/src/PVE/CLI/pvecm.pm) to set up QDevice. Copy only its /root/.ssh/id_rsa.pub line into the Pi shell. Compare the node key fingerprint before appending the entry and the Pi host fingerprint on the first SSH connection. The generated entry grants root commands from that one address for 30 minutes on OpenSSH with [expiry-time support](https://man.openbsd.org/sshd.8#AUTHORIZED_KEYS_FILE_FORMAT). Existing keys and password policy stay in place. Both SSH tests should print the Pi hostname.
+2. Choose one approved node in **Temporary SSH access**. [Proxmox uses that node’s root RSA identity](https://github.com/proxmox/pve-cluster/blob/master/src/PVE/CLI/pvecm.pm). Paste the line from `cat /root/.ssh/id_rsa.pub`, select **Check key**, compare the fingerprint and confirm the grant. Follow the portal’s two SSH tests. Verify the Pi host fingerprint before trusting it.
 3. Run `pvecm qdevice setup <PI-IP>` once on one PVE node. Use the command shown in the portal.
 4. Verify `pvecm status` and `corosync-qdevice-tool -s` on both nodes. Check three expected votes, quorum of two and an active QDevice. The portal's connection count alone cannot prove quorum.
-5. On the Pi follow step 8 to remove the tagged setup entry and check for additional keys copied by Proxmox, including after a failed attempt. Expiry only applies to the tagged entry and only to new logins.
+5. Click **Revoke access** after setup, including after a failed attempt. Review any extra keys copied separately by Proxmox into the main authorized_keys file. Only the helper’s own entry is temporary.
 
 Remove the QDevice in Proxmox before changing membership or retiring the witness. Plan maintenance with the cluster healthy.
 

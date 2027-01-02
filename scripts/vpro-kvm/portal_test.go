@@ -96,6 +96,9 @@ func TestPortalAccess(t *testing.T) {
 	const url = "/plugins/pve/api/connection"
 	check("GET", "/", false, false, 200)
 	check("GET", entry, true, false, 404)
+	const setup = "/plugins/qdevice/api/setup-access"
+	check("POST", setup, false, true, 401)
+	check("POST", setup, true, true, 403)
 	check("GET", url, false, false, 401)
 	check("GET", url, true, false, 403)
 	const list = "/plugins/vpro-amt/api/iso-list"
@@ -105,7 +108,12 @@ func TestPortalAccess(t *testing.T) {
 	s.enrolled = true
 	check("GET", list, true, false, 404)
 	check("GET", url, true, false, 404)
+	check("POST", setup, true, true, 404)
 	s.admin = true
+	check("GET", setup, true, false, 405)
+	check("POST", setup, true, false, 403)
+	check("POST", setup, true, true, 400)
+	check("POST", "/plugins/pve/api/setup-access", true, true, 404)
 	check("GET", list, true, false, 200)
 	check("GET", "/plugins/vpro-amt/api/iso-delete", true, false, 405)
 	check("POST", "/plugins/vpro-amt/api/iso-save", true, false, 403)
@@ -123,6 +131,34 @@ func TestPortalAccess(t *testing.T) {
 }
 
 func TestPortalBrowser(t *testing.T) {
+	previous := accessExchange
+	t.Cleanup(func() { accessExchange = previous })
+	accessExchange = func(ctx context.Context, data []byte) (object, error) {
+		var input map[string]string
+		if err := json.Unmarshal(data, &input); err != nil {
+			return nil, err
+		}
+		node := object{"name": "fixture", "fingerprint": "SHA256:fixture", "ip": "192.0.2.1"}
+		result := object{"hostFingerprint": "SHA256:pi", "nodes": []object{node}}
+		switch input["action"] {
+		case "preview":
+			if input["key"] != "ssh-rsa AAAA" {
+				return object{"detail": "Unapproved key"}, nil
+			}
+			result["preview"] = node
+		case "grant":
+			if input["confirm"] != "SHA256:fixture" || input["ip"] != "192.0.2.1" || input["key"] != "ssh-rsa AAAA" {
+				t.Error("wrong confirmation")
+			}
+			result["active"] = object{"id": "grant1", "expires": 2000000000, "ip": "192.0.2.1"}
+		case "revoke":
+			if input["id"] != "grant1" {
+				t.Error("wrong grant revoked")
+			}
+		}
+		return result, nil
+	}
+
 	if os.Getenv("PLUGIN_ROOT") == "" {
 		t.Skip("Set PLUGIN_ROOT to marketplace plugins and install Playwright")
 	}

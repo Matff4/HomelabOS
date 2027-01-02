@@ -1,0 +1,13 @@
+[Unit]
+Description=Private HomelabOS QDevice setup socket
+
+[Socket]
+ListenStream=/run/hos-qdevice-access.sock
+SocketUser=hos-kvm
+SocketMode=0600
+Accept=yes
+MaxConnections=4
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

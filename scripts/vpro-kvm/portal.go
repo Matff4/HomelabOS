@@ -99,6 +99,12 @@ func catalog(ctx context.Context, admin bool) ([]webApp, error) {
 			continue
 		}
 		if app.ID == "vpro-kvm" || (admin && appID.MatchString(app.ID) && pageFile.MatchString(app.Page)) {
+			if app.ID == "qdevice" && admin {
+				if app.Routes == nil {
+					app.Routes = make(map[string][]string)
+				}
+				app.Routes["setup-access"] = []string{"POST"}
+			}
 			allowed = append(allowed, app)
 		}
 	}
@@ -183,6 +189,10 @@ func (a *consoleAPI) portal(w http.ResponseWriter, r *http.Request) {
 	for _, app := range apps {
 		if app.ID != matched[1] || app.ID == "vpro-kvm" {
 			continue
+		}
+		if app.ID == "qdevice" && admin && matched[2] == "api/setup-access" {
+			setupAccess(ctx, w, r)
+			return
 		}
 		if app.ID == "vpro-amt" && admin && strings.HasPrefix(matched[2], "api/iso-") {
 			a.directISO(w, r, s, strings.TrimPrefix(matched[2], "api/"))
