@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2027-01-02T14:28:55+00:00",
+  "updated_at": "2027-01-02T14:49:14+00:00",
   "plugins": [
     {
       "id": "uptime",
@@ -111,6 +111,16 @@
       "icon": "desktop_windows",
       "tarball_url": "https://raw.githubusercontent.com/Matff4/HomelabOS-Plugins/master/releases/vpro-amt-0.4.0.tar.gz",
       "version": "0.4.0"
+    },
+    {
+      "id": "truenas",
+      "name": "TrueNAS",
+      "version": "1.0.0",
+      "description": "Monitor pools, datasets, disks, SMART alerts, 8Bay cooling and network traffic. Run existing replication tasks from the display.",
+      "icon": "storage",
+      "tarball_url": "https://raw.githubusercontent.com/Matff4/HomelabOS-Plugins/master/releases/truenas-1.0.0.tar.gz",
+      "api_version": 1,
+      "homelabos_min": "1.7.0"
     }
   ]
 }

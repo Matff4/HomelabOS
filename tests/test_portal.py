@@ -366,3 +366,122 @@ Cluster "other":
     assert data["groups"]["lab"] == [dict(id="2", ip="192.0.2.2"), dict(id="1", ip="192.0.2.1")]
     assert data["peers"] is None
     assert parse(raw, {"cluster":"other"})["peers"] == ["192.0.2.4"]
+
+
+def test_truenas(portal, monkeypatch):
+    import asyncio
+    import json
+    import time
+    from contextlib import asynccontextmanager
+
+    release = Path(__file__).parents[1] / "marketplace/releases/truenas-1.0.0.tar.gz"
+    installed = portal.post("/api/plugins/install", json={"url": release.as_uri()})
+    assert installed.is_success, installed.text
+    tn = sys.modules["homelabos.plugins.truenas"]
+    base = "/api/plugins/truenas/"
+    endpoint = base + "connection"
+    app, = [a for a in portal.get("/api/portal").json() if a["id"] == "truenas"]
+    assert app["routes"] == {"connection": ["GET", "PUT", "DELETE"]}
+    assert portal.get("/apps/truenas/src/web.html").is_success
+    assert not portal.get(base+"status").json()["configured"]
+    assert portal.get(base+"status", headers={"X-HomelabOS": ""}).status_code == 403
+    key = "123-test-only"
+    cfg = dict(url="https://nas.example:443/", secret=key, manage=True)
+    for url in ["http://nas", "https://user@nas", "https://nas/api", "https://nas?key=123", "https://nas:0"]:
+        r = portal.put(endpoint, json=dict(cfg, url=url))
+        assert r.status_code == 400 and key not in r.text
+
+    runs = []
+    task = dict(id=9, name="Offsite", direction="PUSH", enabled=True, state={"state": "FINISHED"},
+                source_datasets=["test/photos"], target_dataset="vault/photos", credentials=key)
+    disk = dict(name="sdc", model="Disk", serial=key)
+    member = dict(disk="sdc", status="ONLINE", stats=dict(checksum_errors=1, read_errors=2, write_errors=0))
+    pool = dict(name="test", status="ONLINE", healthy=True, size=8192, allocated=2048, free=6144,
+                topology={"data": [{"children": [member]}]})
+    das = dict(slots=[None, dict(device="sdc", celsius=37, serial=key)]+[None]*6, fans=[{"rpm": 970}])
+    roles = ["READONLY_ADMIN"]
+    replies = {"pool.query": [pool], "pool.dataset.query": [{"id": "test/photos", "used": {"rawvalue": "2048"}}],
+               "disk.query": [disk], "disk.temperatures": {"sdc": 38}, "system.info": {"version": "25.10.10"},
+               "replication.query": [task], "webui.das.telemetry": das,
+               "alert.list": [dict(klass="SMARTFailedSelfTest", formatted="Failed", args=key),
+                              dict(klass="SMART", dismissed=True), dict(klass="Other", formatted=key)],
+               "auth.me": {"privilege": {"roles": roles}}}
+
+    class Client:
+        async def call(self, method, *params):
+            if method == "replication.run":
+                runs.append(params)
+                return 42
+            return replies.get(method)
+
+    @asynccontextmanager
+    async def session(config, event):
+        assert config.endpoint() == "wss://nas.example:443/api/current"
+        if config.secret != key:
+            raise OSError(config.secret)
+        client = Client()
+        async def call(method, *args):
+            if method == "core.subscribe":
+                event({"eth0": dict(received_bytes_rate=125, sent_bytes_rate=60)})
+            return await Client.call(client, method, *args)
+        client.call = call
+        yield client
+
+    monkeypatch.setattr(tn, "session", session)
+    assert portal.put(endpoint, json=cfg).status_code == 400
+    assert portal.put(endpoint, json=dict(cfg, manage=False)).is_success
+    prepare = lambda: portal.post(base+"prepare", json={"id": 9})
+    execute = lambda t: portal.post(base+"execute", json=t)
+    assert prepare().status_code == 409
+    roles.append("REPLICATION_TASK_WRITE")
+    assert portal.put(endpoint, json=cfg).json() == {"pools": 1}
+    bad = portal.put(endpoint, json=dict(cfg, secret=key+"invalid"))
+    assert bad.status_code == 400 and key not in bad.text
+    for _ in range(50):
+        state = portal.get(base+"status").json()
+        if "storage" in state and "tasks" in state:
+            break
+        time.sleep(.02)
+    assert key not in json.dumps(state) and key not in portal.get(endpoint).text
+    assert state["storage"]["members"][0]["errors"] == [2, 0, 1]
+    assert state["datasets"][0]["used"] == 2048
+    assert state["das"]["slots"][1] == dict(device="sdc", celsius=37)
+    assert state["network"][0]["points"] == [[125, 60]]
+    assert len(state["alerts"]) == 1
+    assert state["temps"]["sdc"] == 38
+    ticket = prepare().json()
+    task["target_dataset"] = "elsewhere"
+    assert execute(ticket).status_code == 409
+    task["state"]["state"] = "RUNNING"
+    assert prepare().status_code == 409
+    task["state"]["state"] = "FINISHED"
+    ticket = prepare().json()
+    assert not runs
+    assert execute(ticket).json() == dict(job=42)
+    assert execute(ticket).status_code == 409
+    assert prepare().status_code == 409 and runs == [(9,)]
+    assert portal.delete(endpoint).is_success
+    assert not portal.get(base+"status").json()["configured"]
+
+    class Socket:
+        def __init__(self):
+            self.frames = asyncio.Queue()
+
+        async def send(self, payload):
+            request = json.loads(payload)
+            assert request["method"] == "core.subscribe"
+            await self.frames.put({"method":"collection_update", "params":{
+                "collection":"reporting.realtime", "fields":{"interfaces":{"eth1":{}}}}})
+            await self.frames.put({"id":request["id"], "result":"subscribed"})
+
+        async def __aiter__(self):
+            yield json.dumps(await self.frames.get())
+            yield json.dumps(await self.frames.get())
+
+    async def check():
+        events = []
+        rpc = tn.RPC(Socket(), events.append)
+        _, result = await asyncio.gather(rpc.read(), rpc.call("core.subscribe", "reporting.realtime"))
+        assert result == "subscribed" and events == [{"eth1":{}}]
+
+    asyncio.run(check())

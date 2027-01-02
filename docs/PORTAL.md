@@ -116,3 +116,15 @@ Remove the QDevice in Proxmox before changing membership or retiring the witness
 ## Tests
 
 Run the Python suite in core. In `scripts/vpro-kvm`, run `go test ./...` and `go vet ./...`. Set `PLUGIN_ROOT` to the absolute marketplace plugins directory and install Playwright to include the loopback browser test. Set `BROWSER_PATH` if needed. The test uses simulated accounts, PVE data and QNetd reports.
+
+## TrueNAS
+
+Install TrueNAS from the Marketplace. Core 1.7 with `websockets>=15` is required. The Pi talks to TrueNAS 25.10 directly over a verified TLS WebSocket. The browser only needs access to the management portal.
+
+1. Choose a dedicated TrueNAS account with Read-Only Administrator privileges. The custom DAS extension requires `READONLY_ADMIN`. To start replication tasks also grant Replication Administrator, which includes [REPLICATION_TASK_WRITE](https://api.truenas.com/v25.10.0/api_methods_replication.run.html). A full administrator key also works and carries broader permissions.
+2. Generate a [user-linked API key](https://www.truenas.com/docs/scale/25.10/scaletutorials/toptoolbar/managingapikeys/) and copy the complete value. In the HomelabOS management portal open **TrueNAS**. Enter the HTTPS origin and key, then choose **Test & save**. The proxy must forward WebSocket upgrades for `/api/current` and use TLS to TrueNAS. Redirects and invalid certificates are rejected.
+3. To enable manual starts, check **Allow replication starts on the touchscreen** before saving. Anyone at the display can then run existing enabled tasks. Review the source, destination and task retention policy. The display requests confirmation and rechecks task status before submission. A submitted job runs on TrueNAS even when the display closes. Verify the result in **Replication**. If the connection drops during submission, check the job on TrueNAS before trying again.
+4. Add widgets and the fullscreen TrueNAS app using the display editor. Pin the pool or interface name per widget in its settings. The network chart covers up to 60 recent samples on one interface. Pool capacity measures physical ZFS allocation. Dataset **Used** includes children and snapshots, so avoid adding parent and child rows. **Own data** shows the ZFS `usedbydataset` property.
+5. Disk health displays ZFS member status, read/write/checksum errors and temperatures where available. SMART shows active, undismissed alerts from [TrueNAS 25.10](https://www.truenas.com/docs/scale/25.10/gettingstarted/versionnotes/). An empty list does not certify drive health. The optional 8Bay widget uses `webui.das.telemetry` and preserves physical slots 0 through 7. Missing telemetry never triggers a drive-order guess or a fan speed change.
+
+To rotate a key, enter its replacement and save again. **Forget connection** clears the Pi's encrypted copy. Revoke the original key on TrueNAS separately.
