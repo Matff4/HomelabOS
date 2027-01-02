@@ -374,10 +374,13 @@ def test_truenas(portal, monkeypatch):
     import time
     from contextlib import asynccontextmanager
 
-    release = Path(__file__).parents[1] / "marketplace/releases/truenas-1.0.0.tar.gz"
+    release = Path(__file__).parents[1] / "marketplace/releases/truenas-1.0.1.tar.gz"
     installed = portal.post("/api/plugins/install", json={"url": release.as_uri()})
     assert installed.is_success, installed.text
     tn = sys.modules["homelabos.plugins.truenas"]
+    assert tn.can_replicate({"privilege": {"roles": ["REPLICATION_ADMIN"]}})
+    assert not tn.can_replicate({"privilege": {"roles": {"REPLICATION_TASK_WRITE": True}}})
+    assert not tn.can_replicate({"privilege": {"roles": "FULL_ADMIN"}})
     base = "/api/plugins/truenas/"
     endpoint = base + "connection"
     app, = [a for a in portal.get("/api/portal").json() if a["id"] == "truenas"]
@@ -405,7 +408,7 @@ def test_truenas(portal, monkeypatch):
                "replication.query": [task], "webui.das.telemetry": das,
                "alert.list": [dict(klass="SMARTFailedSelfTest", formatted="Failed", args=key),
                               dict(klass="SMART", dismissed=True), dict(klass="Other", formatted=key)],
-               "auth.me": {"privilege": {"roles": roles}}}
+               "auth.me": {"privilege": {"roles": {"$set": roles}}}}
 
     class Client:
         async def call(self, method, *params):
