@@ -58,6 +58,12 @@ corosync-qnetd-tool -s
 
 Confirm required TLS and client certificates, the correct bind address and a working status report. Install **QDevice** from Marketplace. The socket supplies read-only reports. Removing the plugin does not stop QNetd.
 
+### Dashboard quorum widget
+
+Add **QDevice** from the widget picker. The 3×2 tile shows the cluster name, quorum, node links and the QNetd client count. A compact 3×1 layout shows the verdict and connection count. Every ten seconds it asks the PVE plugin (2.3 or later) for the cluster’s own quorum flag and separately checks QNetd. The existing PVE connection supplies the read-only request to /cluster/status. No management privileges or separate credentials are needed in QDevice.
+
+**Quorate** and **No quorum** reflect the PVE flag. **Quorum unknown** means the flag is unavailable or the configured cluster does not match. Connected clients alone cannot establish quorum. The widget matches clients by cluster name and Corosync node ID, limiting matches to the saved source addresses if configured. A node may be offline while the cluster retains quorum. Check the separate witness message when a link is missing.
+
 ### Optional SSH setup helper
 
 Install QDevice 1.1.0 and the matching gateway. The authenticated gateway alone can call a separate, socket-activated helper. The kiosk API and monitor settings cannot approve nodes. No private key leaves Proxmox.

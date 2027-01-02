@@ -19,7 +19,7 @@ def portal(monkeypatch, apps_dir, data_dir):
     with TestClient(create_app(), base_url=origin, client=("127.0.0.1", 41560)) as c:
         assert c.get("/api/portal").status_code == 403
         c.headers.update({"X-HomelabOS": "console", "Origin": origin})
-        for name in ("pve-2.2.1", "vpro-kvm-0.2.0", "qdevice-1.1.0", "vpro-amt-0.4.0"):
+        for name in ("pve-2.3.0", "vpro-kvm-0.2.0", "qdevice-1.2.0", "vpro-amt-0.4.0"):
             release = Path(__file__).parents[1] / "marketplace/releases" / (name + ".tar.gz")
             r = c.post("/api/plugins/install", json={"url": release.as_uri()})
             assert r.is_success, r.text
@@ -312,3 +312,57 @@ def test_direct_storage_handshake(portal):
     assert sent[0] == b"\x10\0\0\0IDER"
     assert len(sent) == 4  # No KVM command after the digest response.
     assert b"fixture" not in b"".join(sent)
+
+
+def test_quorum_signal_and_cache(portal, monkeypatch):
+    module = sys.modules["homelabos.plugins.pve"]
+    base = "/api/plugins/pve/"
+    assert portal.get(base+"quorum").json() == {"error": "Connect PVE"}
+    calls = []
+    cluster = dict(type="cluster", name="real-cluster", quorate=1)
+
+    def fake(cfg, path, form=None):
+        assert form is None
+        if path == "cluster/resources":
+            return [dict(type="node", node="n1")]
+        assert path == "cluster/status"
+        calls.append(path)
+        return [cluster, dict(type="node", name="n1", online=1, nodeid=1)]
+
+    monkeypatch.setattr(module, "api", fake)
+    cfg = dict(name="alias", url="https://test.example", token_id="lab@pve!panel", secret="fixture")
+    assert portal.put(base+"connection", json=cfg).is_success
+    result = portal.get(base+"quorum").json()
+    assert result == dict(name="real-cluster", quorate=True, nodes=[dict(name="n1", id="1", online=True)])
+    assert portal.get(base+"quorum").json() == result and len(calls) == 1
+    cluster["quorate"] = "0"
+    assert portal.put(base+"connection", json=cfg).is_success
+    assert portal.get(base+"quorum").json()["quorate"] is False
+    cluster.pop("quorate")
+    module.monitor.quorum_cache = None
+    assert portal.get(base+"quorum").json() == {"error": "Quorum unavailable"}
+    assert portal.delete(base+"connection").is_success
+    assert "quorate" not in portal.get(base+"quorum").json()
+
+
+def test_witness_node_ids_and_cluster_isolation(portal):
+    parse = sys.modules["homelabos.plugins.qdevice"].parse
+    raw = """QNetd address: 192.0.2.3:5403
+TLS: Required (client certificate required)
+Connected clients: 3
+Connected clusters: 2
+---clients---
+Cluster "lab":
+    Node ID 2:
+        Client address: 192.0.2.2:4255
+        Vote: No change (ACK)
+    Node ID 1:
+        Client address: [::ffff:192.0.2.1]:5342
+Cluster "other":
+    Node ID 1:
+        Client address: 192.0.2.4:7212
+"""
+    data = parse(raw, None)
+    assert data["groups"]["lab"] == [dict(id="2", ip="192.0.2.2"), dict(id="1", ip="192.0.2.1")]
+    assert data["peers"] is None
+    assert parse(raw, {"cluster":"other"})["peers"] == ["192.0.2.4"]
